@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { IntentDiffCard, IntentDiffData } from "./IntentDiffCard";
+import { PreflightBadge, PreflightData } from "./PreflightBadge";
 
 export interface ConfirmationCardProps {
   confirmationId: string;
@@ -8,6 +10,8 @@ export interface ConfirmationCardProps {
   message: string;
   decisionType?: "confirm" | "authorize" | string;
   endpoint?: string;
+  preflight?: PreflightData | null;
+  intentDiff?: IntentDiffData | null;
   onResolved?: (outcome: {
     status: string;
     executed: boolean;
@@ -24,6 +28,8 @@ export const ConfirmationCard: React.FC<ConfirmationCardProps> = ({
   message,
   decisionType = "confirm",
   endpoint = "/confirm",
+  preflight,
+  intentDiff,
   onResolved,
 }) => {
   const [processing, setProcessing] = useState(false);
@@ -68,6 +74,8 @@ export const ConfirmationCard: React.FC<ConfirmationCardProps> = ({
         <strong>{toolName}</strong>
       </div>
       <p className="confirmation-message">{message}</p>
+      {preflight && <PreflightBadge preflight={preflight} />}
+      {intentDiff && <IntentDiffCard diff={intentDiff} />}
       <pre className="confirmation-args">
         {JSON.stringify(argumentsData, null, 2)}
       </pre>

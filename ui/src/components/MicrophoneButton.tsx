@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { IntentDiffData } from "./IntentDiffCard";
+import { PreflightData } from "./PreflightBadge";
 
 export enum RecordingState {
   IDLE = "IDLE",
@@ -6,6 +8,56 @@ export enum RecordingState {
   RECORDING = "RECORDING",
   UPLOADING = "UPLOADING",
   ERROR = "ERROR",
+}
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+  confidence: number;
+}
+
+interface SpeechRecognitionResultLike
+  extends ArrayLike<SpeechRecognitionAlternativeLike> {
+  isFinal?: boolean;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorLike {
+  error?: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorLike) => void) | null;
+  onend: (() => void) | null;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
+
+function hasMediaRecorder(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    !!navigator.mediaDevices?.getUserMedia &&
+    typeof MediaRecorder !== "undefined"
+  );
 }
 
 export interface VoiceUploadResponse {
@@ -24,7 +76,14 @@ export interface VoiceUploadResponse {
   confirmation_id?: string | null;
   action_id?: string | null;
   decision?: string;
+  decision_type?: string | null;
   persona_level?: string;
+  tool_calls?: Array<{ tool_name: string; arguments: Record<string, unknown> }>;
+  notifications?: string[];
+  preflight?: PreflightData | null;
+  intent_diff?: IntentDiffData | null;
+  frozen?: boolean;
+  canary_tripped?: boolean;
   tts_hints?: {
     language_code: string;
     numeric_rate: number;
@@ -52,23 +111,25 @@ export const MicrophoneButton: React.FC<MicrophoneButtonProps> = ({
   const [state, setState] = useState<RecordingState>(RecordingState.IDLE);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [supported, setSupported] = useState<boolean>(true);
+  const [recognitionSupported, setRecognitionSupported] = useState<boolean>(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    const hasMedia =
-      typeof navigator !== "undefined" &&
-      !!navigator.mediaDevices?.getUserMedia &&
-      typeof MediaRecorder !== "undefined";
-    setSupported(hasMedia);
+    const media = hasMediaRecorder();
+    const recognition = !!getRecognitionCtor();
+    setRecognitionSupported(recognition);
+    setSupported(media || recognition);
     return () => {
       if (timerRef.current) {
         window.clearTimeout(timerRef.current);
       }
       streamRef.current?.getTracks().forEach((t) => t.stop());
+      recognitionRef.current?.abort();
     };
   }, []);
 
@@ -115,8 +176,94 @@ export const MicrophoneButton: React.FC<MicrophoneButtonProps> = ({
     }
   };
 
+  const uploadTranscript = async (transcript: string, confidence: number) => {
+    setState(RecordingState.UPLOADING);
+    try {
+      const formData = new FormData();
+      formData.append("transcript", transcript);
+      formData.append("confidence", String(confidence));
+      formData.append("session_id", sessionId);
+      formData.append("language_code", languageCode);
+      formData.append("source_verified", "true");
+
+      const res = await fetch(endpoint, { method: "POST", body: formData });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.detail || `Voice transcript failed (${res.status})`);
+      }
+      const data = (await res.json()) as VoiceUploadResponse;
+      setState(RecordingState.IDLE);
+      onResult?.(data);
+    } catch (err) {
+      showError(
+        err instanceof Error ? err.message : "Failed to process speech transcript."
+      );
+    }
+  };
+
+  const startSpeechRecognition = () => {
+    const Ctor = getRecognitionCtor();
+    if (!Ctor) {
+      showError("Speech recognition is not supported in this browser. Use text input.");
+      return;
+    }
+
+    setErrorMessage(null);
+    setState(RecordingState.RECORDING);
+
+    const recognition = new Ctor();
+    recognitionRef.current = recognition;
+    recognition.lang = languageCode;
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      const result = event.results?.[0]?.[0];
+      const transcript = result?.transcript?.trim() || "";
+      const confidence =
+        typeof result?.confidence === "number" && result.confidence > 0
+          ? result.confidence
+          : 0.85;
+      recognitionRef.current = null;
+      if (transcript) {
+        void uploadTranscript(transcript, confidence);
+      } else {
+        showError("No speech detected. Please try again.");
+      }
+    };
+
+    recognition.onerror = (event) => {
+      recognitionRef.current = null;
+      const code = event.error || "unknown";
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        showError("Microphone permission denied. Please allow microphone access.");
+      } else if (code === "no-speech") {
+        showError("No speech detected. Please try again.");
+      } else {
+        showError(`Speech recognition error: ${code}`);
+      }
+    };
+
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null;
+        setState((prev) =>
+          prev === RecordingState.RECORDING ? RecordingState.IDLE : prev
+        );
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      showError("Could not start speech recognition. Please try again.");
+    }
+  };
+
   const startRecording = async () => {
-    if (!supported) {
+    if (!hasMediaRecorder()) {
       showError("Voice recording is not supported in this browser. Use text input.");
       return;
     }
@@ -176,9 +323,17 @@ export const MicrophoneButton: React.FC<MicrophoneButtonProps> = ({
 
   const handleClick = () => {
     if (state === RecordingState.RECORDING) {
-      stopRecording();
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+      } else {
+        stopRecording();
+      }
     } else if (state === RecordingState.IDLE) {
-      void startRecording();
+      if (hasMediaRecorder()) {
+        void startRecording();
+      } else {
+        startSpeechRecognition();
+      }
     }
   };
 
@@ -238,11 +393,15 @@ export const MicrophoneButton: React.FC<MicrophoneButtonProps> = ({
         <span>Upload Audio</span>
       </button>
       <span className="mic-hint">
-        {useSarvam ? "TalkTrans Sarvam Saaras v4" : `Local WebM (${languageCode})`}
+        {useSarvam
+          ? "TalkTrans Sarvam Saaras v4"
+          : recognitionSupported && !hasMediaRecorder()
+            ? `Browser SpeechRecognition (${languageCode})`
+            : `Local WebM (${languageCode})`}
       </span>
       {!supported && (
         <p role="alert" className="mic-fallback">
-          Browser MediaRecorder unavailable. Use text input instead.
+          Voice input unavailable in this browser. Use text input instead.
         </p>
       )}
       {errorMessage && (

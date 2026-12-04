@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { ActivityEvent, ActivityPanel } from "./components/ActivityPanel";
 import { ConfirmationCard } from "./components/ConfirmationCard";
+import { FeedbackChips } from "./components/FeedbackChips";
+import { IntentDiffData } from "./components/IntentDiffCard";
+import { MemoryInspector } from "./components/MemoryInspector";
 import {
   MicrophoneButton,
   VoiceUploadResponse,
 } from "./components/MicrophoneButton";
+import { OnboardingSelector } from "./components/OnboardingSelector";
+import { PreflightData } from "./components/PreflightBadge";
 
 interface PendingCardState {
   confirmationId: string;
@@ -12,6 +17,8 @@ interface PendingCardState {
   argumentsData: Record<string, unknown>;
   message: string;
   decisionType: string;
+  preflight?: PreflightData | null;
+  intentDiff?: IntentDiffData | null;
 }
 
 interface ChatTurn {
@@ -20,6 +27,7 @@ interface ChatTurn {
   content: string;
   modality?: string;
   decision?: string;
+  allowFeedback?: boolean;
 }
 
 const QUICK_PROMPTS = [
@@ -35,6 +43,10 @@ export const App: React.FC = () => {
   const [languageCode, setLanguageCode] = useState<"en-US" | "ta-IN" | "hi-IN">("en-US");
   const [useSarvam, setUseSarvam] = useState(false);
   const [personaLevel, setPersonaLevel] = useState<"novice" | "balanced" | "expert">("balanced");
+  const [background, setBackground] = useState("unknown");
+  const [domain, setDomain] = useState("general");
+  const [showMemory, setShowMemory] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [events, setEvents] = useState<ActivityEvent[]>([]);
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [pending, setPending] = useState<PendingCardState | null>(null);
@@ -52,6 +64,8 @@ export const App: React.FC = () => {
         if (personaRes.ok) {
           const p = await personaRes.json();
           if (p.level) setPersonaLevel(p.level);
+          if (p.background) setBackground(p.background);
+          if (p.domain) setDomain(p.domain);
         }
         if (actRes.ok) {
           const act = await actRes.json();
@@ -106,7 +120,8 @@ export const App: React.FC = () => {
     role: "user" | "assistant",
     content: string,
     modality?: string,
-    decision?: string
+    decision?: string,
+    allowFeedback?: boolean
   ) => {
     setTurns((prev) => [
       ...prev,
@@ -116,6 +131,7 @@ export const App: React.FC = () => {
         content,
         modality,
         decision,
+        allowFeedback,
       },
     ]);
   };
@@ -176,18 +192,39 @@ export const App: React.FC = () => {
           tool_calls: data.tool_calls,
         });
       }
-      pushTurn("assistant", data.response, data.persona_level, data.decision);
+      pushTurn(
+        "assistant",
+        data.response,
+        data.persona_level,
+        data.decision,
+        !data.requires_confirmation && data.decision !== "blocked"
+      );
       pushEvent("assistant_message", data.response, {
         decision: data.decision,
         persona: data.persona_level,
+        canary_tripped: data.canary_tripped,
       });
+      if (data.canary_tripped || data.frozen) {
+        pushEvent("assistant_message", "Memory canary tripwire tripped — session frozen", {
+          canary_tripped: true,
+          frozen: data.frozen,
+        });
+      }
       if (data.requires_confirmation && data.confirmation_id) {
+        const preflight = (data.preflight ?? null) as PreflightData | null;
+        const firstCall = Array.isArray(data.tool_calls) ? data.tool_calls[0] : null;
+        const args = (preflight?.arguments ??
+          firstCall?.arguments ??
+          {}) as Record<string, unknown>;
         setPending({
           confirmationId: data.confirmation_id,
-          toolName: "privileged_action",
-          argumentsData: {},
+          toolName:
+            preflight?.tool_name || firstCall?.tool_name || "privileged_action",
+          argumentsData: args,
           message: data.response,
-          decisionType: data.decision || "confirm",
+          decisionType: data.decision_type || data.decision || "confirm",
+          preflight,
+          intentDiff: (data.intent_diff ?? null) as IntentDiffData | null,
         });
       }
     } catch (err) {
@@ -220,19 +257,34 @@ export const App: React.FC = () => {
     if (data.persona_level) {
       setPersonaLevel(data.persona_level as "novice" | "balanced" | "expert");
     }
-    pushTurn("assistant", data.response, data.persona_level, data.decision);
+    pushTurn(
+      "assistant",
+      data.response,
+      data.persona_level,
+      data.decision,
+      !data.requires_confirmation && data.decision !== "blocked"
+    );
     pushEvent("assistant_message", data.response, {
       decision: data.decision,
       readback_required: data.transcription.readback_required,
+      canary_tripped: data.canary_tripped,
     });
     speakIfSupported(data.response, data.tts_hints?.numeric_rate ?? 1.0);
     if (data.requires_confirmation && data.confirmation_id) {
+      const preflight = (data.preflight ?? null) as PreflightData | null;
+      const firstCall = Array.isArray(data.tool_calls) ? data.tool_calls[0] : null;
+      const args = (preflight?.arguments ??
+        firstCall?.arguments ??
+        {}) as Record<string, unknown>;
       setPending({
         confirmationId: data.confirmation_id,
-        toolName: "privileged_action",
-        argumentsData: {},
+        toolName:
+          preflight?.tool_name || firstCall?.tool_name || "privileged_action",
+        argumentsData: args,
         message: data.response,
-        decisionType: data.decision || "confirm",
+        decisionType: data.decision_type || data.decision || "confirm",
+        preflight,
+        intentDiff: (data.intent_diff ?? null) as IntentDiffData | null,
       });
     }
   };
@@ -301,6 +353,15 @@ export const App: React.FC = () => {
             />
             Sarvam Saaras v4
           </label>
+
+          <button
+            type="button"
+            className={`control-pill memory-toggle ${showMemory ? "active" : ""}`}
+            onClick={() => setShowMemory((prev) => !prev)}
+            aria-pressed={showMemory}
+          >
+            🧠 Memory
+          </button>
         </div>
       </header>
 
@@ -324,6 +385,24 @@ export const App: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {!onboardingDismissed && (
+        <OnboardingSelector
+          sessionId={sessionId}
+          level={personaLevel}
+          currentBackground={background}
+          onSkip={() => setOnboardingDismissed(true)}
+          onSaved={(profile) => {
+            setBackground(profile.background);
+            setDomain(profile.domain);
+            if (profile.level) {
+              setPersonaLevel(profile.level as "novice" | "balanced" | "expert");
+            }
+            setOnboardingDismissed(true);
+            pushEvent("assistant_message", `Profile saved: ${profile.background} · ${profile.domain}`, profile);
+          }}
+        />
+      )}
 
       <section className="workspace-grid">
         <div className="left-column">
@@ -353,6 +432,9 @@ export const App: React.FC = () => {
                       )}
                     </div>
                     <div className="bubble-body">{turn.content}</div>
+                    {turn.role === "assistant" && turn.allowFeedback && (
+                      <FeedbackChips sessionId={sessionId} turnId={turn.id} />
+                    )}
                   </div>
                 ))
               )}
@@ -395,6 +477,8 @@ export const App: React.FC = () => {
               argumentsData={pending.argumentsData}
               message={pending.message}
               decisionType={pending.decisionType}
+              preflight={pending.preflight}
+              intentDiff={pending.intentDiff}
               onResolved={(outcome) => {
                 pushEvent("confirmation", outcome.message, outcome);
                 pushTurn("assistant", outcome.message, "confirmation", outcome.status);
@@ -420,6 +504,12 @@ export const App: React.FC = () => {
             </div>
           </div>
           <ActivityPanel events={events} />
+          {showMemory && (
+            <MemoryInspector
+              sessionId={sessionId}
+              onClose={() => setShowMemory(false)}
+            />
+          )}
         </div>
       </section>
     </main>
