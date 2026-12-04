@@ -51,8 +51,15 @@ class ChatResponse(BaseModel):
     confirmation_id: Optional[str] = None
     action_id: Optional[str] = None
     decision: str = "completed"
+    decision_type: Optional[str] = None
     persona_level: str = "balanced"
     speech_rate: str = "normal"
+    notifications: List[str] = Field(default_factory=list)
+    egress_redactions: List[str] = Field(default_factory=list)
+    preflight: Optional[Dict[str, Any]] = None
+    intent_diff: Optional[Dict[str, Any]] = None
+    frozen: bool = False
+    canary_tripped: bool = False
 
 
 class TranscriptionResult(BaseModel):
@@ -75,8 +82,14 @@ class VoiceResponse(BaseModel):
     confirmation_id: Optional[str] = None
     action_id: Optional[str] = None
     decision: str = "completed"
+    decision_type: Optional[str] = None
     persona_level: str = "balanced"
     tts_hints: Optional[Dict[str, Any]] = None
+    notifications: List[str] = Field(default_factory=list)
+    preflight: Optional[Dict[str, Any]] = None
+    intent_diff: Optional[Dict[str, Any]] = None
+    frozen: bool = False
+    canary_tripped: bool = False
 
 
 class ConfirmationDecision(str, Enum):
@@ -143,6 +156,9 @@ class PersonaUpdateRequest(BaseModel):
     session_id: str = Field(default="default", min_length=1)
     level: str = Field(..., pattern="^(novice|balanced|expert)$")
     accessibility_mode: Optional[bool] = None
+    background: Optional[str] = Field(default=None, max_length=64)
+    domain: Optional[str] = Field(default=None, max_length=64)
+    preferred_language: Optional[str] = Field(default=None, max_length=16)
 
 
 class PersonaResponse(BaseModel):
@@ -156,3 +172,69 @@ class PersonaResponse(BaseModel):
     accessibility_mode: bool
     steps: str
     version: int
+    background: str = "unknown"
+    domain: str = "general"
+    preferred_language: str = "en-US"
+    response_strategy: str = "direct"
+    feedback_counts: Dict[str, int] = Field(default_factory=dict)
+
+
+class FeedbackRequest(BaseModel):
+    session_id: str = Field(default="default", min_length=1)
+    feedback: str = Field(
+        ...,
+        description="One of: helpful, too_complex, too_basic, wrong, clarify",
+    )
+    turn_id: Optional[str] = None
+    message_id: Optional[str] = None
+
+    @field_validator("feedback")
+    @classmethod
+    def validate_feedback(cls, v: str) -> str:
+        allowed = {"helpful", "too_complex", "too_basic", "wrong", "clarify"}
+        normalized = v.strip().lower()
+        if normalized not in allowed:
+            raise ValueError(
+                f"Invalid feedback '{v}'. Must be one of {sorted(allowed)}"
+            )
+        return normalized
+
+
+class FeedbackResponse(BaseModel):
+    status: str = "recorded"
+    session_id: str
+    feedback: str
+    level: str
+    response_strategy: str
+    persona_version: int
+
+
+class MemoryEntryMeta(BaseModel):
+    key: str
+    value: Any = None
+    source: str = "unknown"
+    confidence: float = 0.5
+    taint: str = "user_text"
+    sensitive: bool = False
+    conflict: bool = False
+    previous_value: Any = None
+    updated_at: Optional[float] = None
+    updated_at_iso: Optional[str] = None
+    expires_at: Optional[float] = None
+    expires_at_iso: Optional[str] = None
+    expired: bool = False
+
+
+class MemoryEntriesResponse(BaseModel):
+    session_id: str
+    entries: List[MemoryEntryMeta] = Field(default_factory=list)
+    total_keys: int = 0
+    conflicts: List[str] = Field(default_factory=list)
+    expiring_soon: List[str] = Field(default_factory=list)
+
+
+class MemoryDeleteResponse(BaseModel):
+    status: str = "deleted"
+    session_id: str
+    key: str
+    removed: bool

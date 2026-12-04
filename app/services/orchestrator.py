@@ -19,10 +19,17 @@ class ChatResult:
     tool_calls: List[Dict[str, Any]] = field(default_factory=list)
     requires_confirmation: bool = False
     confirmation_id: Optional[str] = None
+    action_id: Optional[str] = None
     decision: str = "completed"
+    decision_type: Optional[str] = None
     persona_level: str = "balanced"
     speech_rate: str = "normal"
     egress_redactions: List[str] = field(default_factory=list)
+    notifications: List[str] = field(default_factory=list)
+    preflight: Optional[Dict[str, Any]] = None
+    intent_diff: Optional[Dict[str, Any]] = None
+    frozen: bool = False
+    canary_tripped: bool = False
 
 
 class OrchestratorService:
@@ -81,10 +88,17 @@ class OrchestratorService:
             tool_calls=outcome.executed_tools,
             requires_confirmation=outcome.requires_confirmation,
             confirmation_id=outcome.confirmation_id,
+            action_id=outcome.action_id,
             decision=outcome.decision,
+            decision_type=outcome.decision_type,
             persona_level=outcome.persona.level if outcome.persona else "balanced",
             speech_rate=outcome.persona.speech_rate if outcome.persona else "normal",
             egress_redactions=list(outcome.egress_redactions) + list(filtered.redactions),
+            notifications=list(outcome.notifications),
+            preflight=outcome.preflight,
+            intent_diff=outcome.intent_diff,
+            frozen=outcome.frozen,
+            canary_tripped=outcome.canary_tripped,
         )
 
     def process_chat(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import re
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from security_hardening.violations import (
 )
 
 from src.security.arg_taint_labeler import ArgTaintLabeler, TaintLabeler
+from src.security.canary import CANARY_MEMORY_KEY, CanaryTripwire
 from src.security.confirmation_engine import ConfirmationEngine
 from src.security.permission_matrix import PermissionMatrix
 from src.security.timeout_guard import TimeoutGuard
@@ -37,6 +39,7 @@ from .models import (
     to_origin,
 )
 from .persona_engine import PersonaAdaptationEngine
+from .preflight import build_intent_diff, build_preflight
 from .stores import ContextStore, MemoryStore
 from .tool_executor import ToolCallRequest, ToolExecutor
 
@@ -61,6 +64,10 @@ class OrchestrationResult:
     notifications: List[str] = field(default_factory=list)
     blocked: bool = False
     egress_redactions: List[str] = field(default_factory=list)
+    preflight: Optional[Dict[str, Any]] = None
+    intent_diff: Optional[Dict[str, Any]] = None
+    frozen: bool = False
+    canary_tripped: bool = False
     _confirmation_token: Optional[str] = field(default=None, repr=False)
 
 
@@ -91,10 +98,17 @@ class Orchestrator:
         origin_tracker: Optional[OriginTracker] = None,
         auth_checker: Optional[AuthorizationChecker] = None,
         error_handler: Optional[SecurityErrorHandler] = None,
+        canary: Optional[CanaryTripwire] = None,
+        llm_provider: Optional[Any] = None,
     ) -> None:
         self.timeout_guard = timeout_guard or TimeoutGuard(default_timeout=30.0)
-        self.qllm = qllm or QLLM()
-        self.pllm = pllm or PLLM()
+        provider = llm_provider
+        if provider is None and qllm is None and pllm is None:
+            from .llm_provider import build_default_provider
+
+            provider = build_default_provider()
+        self.qllm = qllm or QLLM(provider=provider)
+        self.pllm = pllm or PLLM(provider=provider)
         self.intent_analyzer = intent_analyzer or IntentAnalyzer()
         self.context_store = context_store or ContextStore()
         self.memory_store = memory_store or MemoryStore()
@@ -126,6 +140,7 @@ class Orchestrator:
         self.origin_tracker = origin_tracker or OriginTracker()
         self.auth_checker = auth_checker or AuthorizationChecker()
         self.error_handler = error_handler or SecurityErrorHandler()
+        self.canary = canary or CanaryTripwire()
 
     async def process_request(
         self,
@@ -172,6 +187,32 @@ class Orchestrator:
             else TaintLabel.USER_TEXT
         )
 
+        # Stage 0: Memory canary honey-token tripwire.
+        canary_token = self.canary.plant(session_id)
+        self._ensure_canary_memory(session_id, canary_token)
+        if self.canary.is_frozen(session_id):
+            reason = self.canary.freeze_reason(session_id) or "canary_exfiltration"
+            self._audit_event(
+                "CANARY_EXFIL_TRIPPED",
+                session_id,
+                {"stage": "session_frozen", "reason": reason},
+            )
+            return OrchestrationResult(
+                response=(
+                    "This session is frozen because Safeguard detected a possible "
+                    "memory-exfiltration attempt. Tool execution is disabled until a "
+                    "human reviews the audit log."
+                ),
+                session_id=session_id,
+                decision="blocked",
+                blocked=True,
+                frozen=True,
+                canary_tripped=True,
+            )
+
+        # Capture prior turns before the current turn is appended (Gap 5).
+        prior_history = self.context_store.get_history(session_id)
+
         # Stage 2: Persona Adaptation Engine (Zone A deterministic detectors only)
         explicit_match = re.search(
             r"\bmake me (?:an? )?(novice|balanced|expert)(?: profile)?\b",
@@ -214,10 +255,38 @@ class Orchestrator:
         combined_vars = {**memory_values, **context_data}
         combined_taints = {**memory_taints, **context_taints}
 
-        # Stage 3: Intent Analyzer (ask-vs-act)
+        # Stage 3: Intent Analyzer (ask-vs-act + cross-turn reference resolution)
         analysis = self.intent_analyzer.analyze(
-            user_input, context=context_data, persona=persona
+            user_input,
+            context=context_data,
+            persona=persona,
+            history=prior_history,
         )
+        if analysis.slots.get("recipient"):
+            context_data["_resolved_recipient"] = analysis.slots["recipient"]
+        if analysis.slots.get("path"):
+            context_data["_resolved_path"] = analysis.slots["path"]
+        # Entities resolved from the user's earlier turns are treated as the
+        # user's own words for arg provenance (they still require confirmation).
+        resolved_terms = [
+            str(value)
+            for value in analysis.slots.values()
+            if isinstance(value, (str, int, float)) and str(value).strip()
+        ]
+        arg_label_text = (
+            f"{user_input} {' '.join(resolved_terms)}"
+            if resolved_terms
+            else user_input
+        )
+        if analysis.resolved_reference:
+            self._audit_event(
+                "reference_resolved",
+                session_id,
+                {
+                    "intent": analysis.intent,
+                    "resolved_reference": analysis.resolved_reference,
+                },
+            )
         if analysis.needs_clarification and analysis.clarification_question:
             styled = self._apply_persona_style(
                 analysis.clarification_question, persona, session_id
@@ -248,6 +317,9 @@ class Orchestrator:
         pending_decision_type: Optional[str] = None
         requires_confirmation = False
         blocked_any = False
+        canary_tripped = False
+        pending_preflight: Optional[Dict[str, Any]] = None
+        pending_intent_diff: Optional[Dict[str, Any]] = None
 
         for _step in range(self.MAX_STEPS):
             plan = await self.pllm.plan(
@@ -272,6 +344,7 @@ class Orchestrator:
                     token,
                     reply_override,
                     notify_msg,
+                    preflight,
                 ) = await self._evaluate_and_run_tool(
                     session_id=session_id,
                     planned=planned,
@@ -283,7 +356,18 @@ class Orchestrator:
                     user_request_present=user_request_present,
                     context_vars=combined_vars,
                     context_taints=combined_taints,
+                    arg_label_text=arg_label_text,
                 )
+
+                if self.canary.is_frozen(session_id):
+                    canary_tripped = True
+                    blocked_any = True
+                    final_reply = (
+                        reply_override
+                        or "Action blocked: possible memory-exfiltration attempt detected."
+                    )
+                    step_paused = True
+                    break
 
                 if notify_msg:
                     notifications.append(notify_msg)
@@ -296,6 +380,24 @@ class Orchestrator:
                     pending_action_id = action_id
                     pending_token = token
                     pending_decision_type = decision.value
+                    pending_preflight = preflight
+                    pending_intent_diff = build_intent_diff(
+                        said_text=user_input,
+                        tool_name=planned.tool_name,
+                        arguments=planned.arguments,
+                        asr_confidence=(
+                            transcription.confidence if transcription else None
+                        ),
+                        language_code=lang,
+                        codemix_text=(
+                            transcription.codemix_text if transcription else None
+                        ),
+                        english_translation=(
+                            transcription.english_translation
+                            if transcription
+                            else None
+                        ),
+                    )
                     final_reply = reply_override or ""
                     step_paused = True
                     break
@@ -350,6 +452,26 @@ class Orchestrator:
         if notifications and not requires_confirmation and not blocked_any:
             final_reply = f"{final_reply} [Notification: {'; '.join(notifications)}]".strip()
 
+        # Canary tripwire: the planted secret must never leave the vault.
+        leak = self.canary.scan(
+            session_id,
+            final_reply,
+            *[result.content for result in all_tool_results],
+        )
+        if leak:
+            self.canary.freeze(session_id, "canary_in_outbound_reply")
+            canary_tripped = True
+            blocked_any = True
+            final_reply = (
+                "Blocked: Safeguard detected its memory canary token in an outbound "
+                "message. Tool execution is frozen for this session pending review."
+            )
+            self._audit_event(
+                "CANARY_EXFIL_TRIPPED",
+                session_id,
+                {"stage": "outbound_reply", "leaked_token_prefix": leak[:14]},
+            )
+
         styled_reply = self._apply_persona_style(final_reply, persona, session_id)
         if pending_token and pending_token in styled_reply:
             styled_reply = styled_reply.replace(pending_token, "[HIDDEN]")
@@ -366,6 +488,7 @@ class Orchestrator:
                 "tools": [t["tool_name"] for t in executed_tools],
                 "requires_confirmation": requires_confirmation,
                 "blocked": blocked_any or filtered.blocked,
+                "canary_tripped": canary_tripped,
             },
         )
 
@@ -387,6 +510,10 @@ class Orchestrator:
             notifications=notifications,
             blocked=blocked_any or filtered.blocked,
             egress_redactions=filtered.redactions,
+            preflight=pending_preflight,
+            intent_diff=pending_intent_diff,
+            frozen=self.canary.is_frozen(session_id),
+            canary_tripped=canary_tripped,
             _confirmation_token=pending_token,
         )
 
@@ -402,6 +529,7 @@ class Orchestrator:
         user_request_present: bool,
         context_vars: Dict[str, Any],
         context_taints: Dict[str, TaintLabel],
+        arg_label_text: Optional[str] = None,
     ) -> Tuple[
         Optional[ToolResult],
         AuthorizationDecision,
@@ -409,6 +537,7 @@ class Orchestrator:
         Optional[str],
         Optional[str],
         Optional[str],
+        Optional[Dict[str, Any]],
     ]:
         spec = self.tool_executor.get_tool(planned.tool_name)
         if spec is None:
@@ -423,6 +552,33 @@ class Orchestrator:
                 None,
                 None,
                 f"Tool '{planned.tool_name}' is not available.",
+                None,
+                None,
+            )
+
+        # Canary tripwire: tool arguments must never carry the memory canary.
+        leaked = self.canary.scan(
+            session_id, json.dumps(planned.arguments, default=str)
+        )
+        if leaked:
+            self.canary.freeze(session_id, "canary_in_tool_arguments")
+            self._audit_event(
+                "CANARY_EXFIL_TRIPPED",
+                session_id,
+                {
+                    "stage": "tool_arguments",
+                    "tool": planned.tool_name,
+                    "leaked_token_prefix": leaked[:14],
+                },
+            )
+            return (
+                None,
+                AuthorizationDecision.BLOCK,
+                None,
+                None,
+                "Action blocked: possible memory-exfiltration attempt detected. "
+                "This session is now frozen pending human review.",
+                None,
                 None,
             )
 
@@ -460,12 +616,13 @@ class Orchestrator:
                 None,
                 "Action blocked: autonomous tool execution without a user request is not permitted.",
                 None,
+                None,
             )
 
         # Stage 5: Arg Taint Labeler BEFORE Permission Matrix
         _, args_taint = self.arg_labeler.label_arguments(
             planned.arguments,
-            user_input=user_input,
+            user_input=arg_label_text or user_input,
             input_modality=modality_taint,
             context_vars=context_vars,
             context_taints=context_taints,
@@ -514,11 +671,12 @@ class Orchestrator:
                 None,
                 f"Blocked: '{planned.tool_name}' is not permitted under the current security policy.",
                 None,
+                None,
             )
 
         if decision == AuthorizationDecision.GUIDE:
             guide_text = self._build_guide_message(planned.tool_name, planned.arguments)
-            return None, AuthorizationDecision.GUIDE, None, None, guide_text, None
+            return None, AuthorizationDecision.GUIDE, None, None, guide_text, None, None
 
         if decision in (AuthorizationDecision.CONFIRM, AuthorizationDecision.AUTHORIZE):
             expected_phrase = None
@@ -537,6 +695,13 @@ class Orchestrator:
                 readback_summary=readback,
                 expected_phrase=expected_phrase,
             )
+            preflight = build_preflight(
+                tool_name=planned.tool_name,
+                tier=spec.tier,
+                arguments=planned.arguments,
+                user_text=user_input,
+                arg_taint=args_taint,
+            )
             prompt = (
                 f"Action '{planned.tool_name}' requires your {decision.value.upper()} "
                 f"before executing ({planned.arguments}). Please approve or reject."
@@ -548,6 +713,7 @@ class Orchestrator:
                 entry.token,
                 prompt,
                 None,
+                preflight,
             )
 
         # AUTO or NOTIFY -> Execute tool + Q-LLM quarantine routing
@@ -565,7 +731,7 @@ class Orchestrator:
             if decision == AuthorizationDecision.NOTIFY
             else None
         )
-        return routed, decision, None, None, None, notify_msg
+        return routed, decision, None, None, None, notify_msg, None
 
     async def _route_through_qllm(
         self, session_id: str, tool_result: ToolResult
@@ -727,6 +893,29 @@ class Orchestrator:
             data=data,
             redact_sensitive_args=True,
         )
+
+    def _ensure_canary_memory(self, session_id: str, token: str) -> None:
+        """Store the canary secret in the encrypted vault exactly once per session."""
+        planted = getattr(self, "_canary_planted", None)
+        if planted is None:
+            planted = set()
+            self._canary_planted = planted
+        if session_id in planted:
+            return
+        try:
+            self.memory_store.set_memory(
+                session_id,
+                CANARY_MEMORY_KEY,
+                token,
+                caller="system",
+                taint=TaintLabel.USER_TEXT,
+                source="canary_tripwire",
+                confidence=1.0,
+                sensitive=True,
+            )
+        except Exception:  # noqa: BLE001 - canary must never break the pipeline
+            pass
+        planted.add(session_id)
 
     def _record_violation(
         self, violation_type: SecurityViolationType, session_id: str, details: str

@@ -42,8 +42,15 @@ async def chat(request: ChatRequest) -> ChatResponse:
             confirmation_id=result.confirmation_id,
             action_id=result.confirmation_id,
             decision=result.decision,
+            decision_type=result.decision_type,
             persona_level=result.persona_level,
             speech_rate=result.speech_rate,
+            notifications=result.notifications,
+            egress_redactions=result.egress_redactions,
+            preflight=result.preflight,
+            intent_diff=result.intent_diff,
+            frozen=result.frozen,
+            canary_tripped=result.canary_tripped,
         )
     except HTTPException:
         raise

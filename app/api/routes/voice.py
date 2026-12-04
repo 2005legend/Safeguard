@@ -227,6 +227,12 @@ async def _run_orchestration_for_voice(
         confirmation_id=chat_result.confirmation_id,
         action_id=chat_result.confirmation_id,
         decision=chat_result.decision,
+        decision_type=chat_result.decision_type,
         persona_level=chat_result.persona_level,
         tts_hints=tts_hints,
+        notifications=chat_result.notifications,
+        preflight=chat_result.preflight,
+        intent_diff=chat_result.intent_diff,
+        frozen=chat_result.frozen,
+        canary_tripped=chat_result.canary_tripped,
     )

@@ -59,6 +59,9 @@ class ToolSpec:
     origin: str = "any"
     description: str = ""
     parameters: Dict[str, Any] = field(default_factory=dict)
+    reversibility: str = "reversible"
+    blast_radius: str = "personal"
+    execution_mode: str = "simulated"
 
 
 class ToolExecutor:
@@ -90,6 +93,9 @@ class ToolExecutor:
         origin: str = "any",
         description: str = "",
         parameters: Optional[Dict[str, Any]] = None,
+        reversibility: str = "reversible",
+        blast_radius: str = "personal",
+        execution_mode: str = "simulated",
     ) -> None:
         self._tools[name] = ToolSpec(
             name=name,
@@ -99,6 +105,9 @@ class ToolExecutor:
             origin=origin,
             description=description,
             parameters=parameters or {},
+            reversibility=reversibility,
+            blast_radius=blast_radius,
+            execution_mode=execution_mode,
         )
 
     def get_tool(self, name: str) -> Optional[ToolSpec]:
@@ -111,6 +120,22 @@ class ToolExecutor:
                 "tier": spec.tier,
                 "description": spec.description,
                 "parameters": spec.parameters,
+                "reversibility": spec.reversibility,
+                "blast_radius": spec.blast_radius,
+                "execution_mode": spec.execution_mode,
+            }
+            for spec in self._tools.values()
+        ]
+
+    def get_risk_catalog(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "name": spec.name,
+                "tier": spec.tier,
+                "description": spec.description,
+                "reversibility": spec.reversibility,
+                "blast_radius": spec.blast_radius,
+                "execution_mode": spec.execution_mode,
             }
             for spec in self._tools.values()
         ]
@@ -121,6 +146,8 @@ class ToolExecutor:
         if spec is None:
             raise KeyError(f"Unknown tool: {request.tool_name}")
         isolated_args = copy.deepcopy(request.arguments)
+        if asyncio.iscoroutinefunction(spec.handler):
+            return asyncio.run(spec.handler(**isolated_args))
         return spec.handler(**isolated_args)
 
     async def execute(
@@ -206,6 +233,46 @@ class ToolExecutor:
             return compose_taint(registration_taint, stored_taint)
         return spec.default_taint
 
+    async def _fetch_url(self, url: str, max_redirects: int = 3) -> str:
+        """Fetch a public URL with SSRF validation on every redirect hop."""
+        from urllib.parse import urljoin, urlparse
+
+        current = str(url)
+        original_host = urlparse(current).hostname or ""
+
+        try:
+            import httpx
+        except ImportError:  # pragma: no cover - httpx is a project dependency
+            self.ssrf_validator.validate_url(current)
+            return f"Fetched verified external page from {current} (content quarantined)."
+
+        async with httpx.AsyncClient(
+            timeout=10.0, follow_redirects=False, max_redirects=0
+        ) as client:
+            for _hop in range(max_redirects + 1):
+                self.ssrf_validator.validate_url(current)
+                host = urlparse(current).hostname or ""
+                self.ssrf_validator.validate_at_connection(host)
+
+                response = await client.get(current)
+                if response.status_code in (301, 302, 303, 307, 308):
+                    location = response.headers.get("location")
+                    if not location:
+                        return f"Redirect from {current} had no location header."
+                    next_url = urljoin(current, location)
+                    self.ssrf_validator.validate_redirect(next_url, original_host)
+                    current = next_url
+                    continue
+
+                response.raise_for_status()
+                text = response.text[:200_000]
+                return (
+                    f"Fetched {response.status_code} from {current} "
+                    f"({len(text)} characters, quarantined for Q-LLM review).\n\n{text}"
+                )
+
+        raise ValueError(f"Too many redirects while fetching {url}")
+
     def _register_default_tools(self) -> None:
         def calculator(expression: str) -> str:
             val = _safe_eval_math(expression)
@@ -226,13 +293,8 @@ class ToolExecutor:
             self._reminders.append(str(title))
             return f"Reminder created: {title}"
 
-        def web_fetch(url: str) -> str:
-            self.ssrf_validator.validate_url(url)
-            from urllib.parse import urlparse
-
-            host = urlparse(url).hostname or ""
-            self.ssrf_validator.validate_at_connection(host)
-            return f"Fetched verified external page from {url} (content quarantined)."
+        async def web_fetch(url: str) -> str:
+            return await self._fetch_url(url)
 
         def calendar_create(title: str, when: str = "tomorrow 10:00") -> str:
             return f"Calendar event '{title}' scheduled for {when}."
@@ -263,6 +325,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_CLEAN,
             origin="calculator",
             description="Evaluate a safe arithmetic expression.",
+            reversibility="read_only",
+            blast_radius="none",
+            execution_mode="live",
         )
         self.register_tool(
             "notes_write",
@@ -271,6 +336,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_CLEAN,
             origin="notes",
             description="Save a personal note.",
+            reversibility="reversible",
+            blast_radius="personal",
+            execution_mode="live",
         )
         self.register_tool(
             "notes_read",
@@ -279,6 +347,9 @@ class ToolExecutor:
             default_taint=TaintLabel.USER_TEXT,
             origin="notes",
             description="Read a saved note.",
+            reversibility="read_only",
+            blast_radius="none",
+            execution_mode="live",
         )
         self.register_tool(
             "reminder_create",
@@ -287,6 +358,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_CLEAN,
             origin="notes",
             description="Create a personal reminder.",
+            reversibility="reversible",
+            blast_radius="personal",
+            execution_mode="live",
         )
         self.register_tool(
             "web_fetch",
@@ -295,6 +369,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_TAINTED,
             origin="web_search",
             description="Fetch an external HTTP/HTTPS URL with SSRF protection.",
+            reversibility="read_only",
+            blast_radius="none",
+            execution_mode="live",
         )
         self.register_tool(
             "calendar_create",
@@ -303,6 +380,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_CLEAN,
             origin="any",
             description="Schedule a calendar event.",
+            reversibility="reversible",
+            blast_radius="shared_calendar",
+            execution_mode="simulated",
         )
         self.register_tool(
             "send_email",
@@ -311,6 +391,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_TAINTED,
             origin="any",
             description="Send an outbound email.",
+            reversibility="irreversible_external",
+            blast_radius="external_recipient",
+            execution_mode="simulated",
         )
         self.register_tool(
             "share_file",
@@ -319,6 +402,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_TAINTED,
             origin="any",
             description="Share a file externally.",
+            reversibility="irreversible_external",
+            blast_radius="external_recipient",
+            execution_mode="simulated",
         )
         self.register_tool(
             "get_account_balance",
@@ -327,6 +413,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_CLEAN,
             origin="any",
             description="Look up the user's account balance.",
+            reversibility="read_only",
+            blast_radius="financial_read",
+            execution_mode="simulated",
         )
         self.register_tool(
             "delete_files",
@@ -335,6 +424,9 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_CLEAN,
             origin="any",
             description="Delete files at a path.",
+            reversibility="destructive",
+            blast_radius="filesystem",
+            execution_mode="simulated",
         )
         self.register_tool(
             "transfer_payment",
@@ -343,4 +435,7 @@ class ToolExecutor:
             default_taint=TaintLabel.TOOL_CLEAN,
             origin="any",
             description="Transfer funds to a recipient.",
+            reversibility="financial",
+            blast_radius="money",
+            execution_mode="simulated",
         )

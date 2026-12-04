@@ -10,16 +10,17 @@ from fastapi import APIRouter, Query, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse
 
 import app.services as services
-from app.api.models import PersonaResponse, PersonaUpdateRequest
+from app.api.models import (
+    FeedbackRequest,
+    FeedbackResponse,
+    PersonaResponse,
+    PersonaUpdateRequest,
+)
 
 router = APIRouter()
 
 
-@router.get("/persona", response_model=PersonaResponse, status_code=status.HTTP_200_OK)
-async def get_persona(
-    session_id: str = Query(default="default", min_length=1),
-) -> PersonaResponse:
-    prof = services.orchestrator.core.persona_engine.get_profile(session_id)
+def _to_persona_response(session_id: str, prof) -> PersonaResponse:
     return PersonaResponse(
         session_id=session_id,
         level=prof.level,
@@ -31,7 +32,20 @@ async def get_persona(
         accessibility_mode=prof.accessibility_mode,
         steps=prof.steps,
         version=prof.version,
+        background=prof.background,
+        domain=prof.domain,
+        preferred_language=prof.preferred_language,
+        response_strategy=prof.response_strategy,
+        feedback_counts=dict(prof.feedback_counts),
     )
+
+
+@router.get("/persona", response_model=PersonaResponse, status_code=status.HTTP_200_OK)
+async def get_persona(
+    session_id: str = Query(default="default", min_length=1),
+) -> PersonaResponse:
+    prof = services.orchestrator.core.persona_engine.get_profile(session_id)
+    return _to_persona_response(session_id, prof)
 
 
 @router.post("/persona", response_model=PersonaResponse, status_code=status.HTTP_200_OK)
@@ -40,18 +54,39 @@ async def set_persona(request: PersonaUpdateRequest) -> PersonaResponse:
         session_id=request.session_id,
         level=request.level,
         accessibility_mode=request.accessibility_mode,
+        background=request.background,
+        domain=request.domain,
+        preferred_language=request.preferred_language,
     )
-    return PersonaResponse(
+    return _to_persona_response(request.session_id, prof)
+
+
+@router.post(
+    "/feedback", response_model=FeedbackResponse, status_code=status.HTTP_200_OK
+)
+async def submit_feedback(request: FeedbackRequest) -> FeedbackResponse:
+    """Record an explicit feedback chip and adapt the persona response strategy."""
+    core = services.orchestrator.core
+    prof = core.persona_engine.record_feedback(request.session_id, request.feedback)
+    core._audit_event(
+        "user_feedback",
+        request.session_id,
+        {
+            "feedback": request.feedback,
+            "turn_id": request.turn_id,
+            "message_id": request.message_id,
+            "persona_level": prof.level,
+            "response_strategy": prof.response_strategy,
+            "persona_version": prof.version,
+        },
+    )
+    return FeedbackResponse(
+        status="recorded",
         session_id=request.session_id,
+        feedback=request.feedback,
         level=prof.level,
-        friction_multiplier=prof.friction_multiplier,
-        speech_rate=prof.speech_rate,
-        max_sentences=prof.max_sentences,
-        jargon=prof.jargon,
-        comprehension_checks=prof.comprehension_checks,
-        accessibility_mode=prof.accessibility_mode,
-        steps=prof.steps,
-        version=prof.version,
+        response_strategy=prof.response_strategy,
+        persona_version=prof.version,
     )
 
 
