@@ -1,0 +1,15 @@
+voice:
+  default_language: en-US
+  supported_languages:
+    - code: en-US
+      name: English
+      confidence_threshold: 0.70
+    - code: ta-IN
+      name: Tamil
+      confidence_threshold: 0.55
+    - code: hi-IN
+      name: Hindi
+      confidence_threshold: 0.55
+  readback:
+    enabled: true
+    prompt_template: "I heard: {text}. Is that correct?"

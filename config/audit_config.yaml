@@ -1,0 +1,25 @@
+audit:
+  chain:
+    enabled: true
+    hmac_key_env_var: AUDIT_HMAC_KEY
+    database_path: audit_log.db
+    hashing:
+      algorithm: HMAC-SHA256
+      include_fields:
+        - timestamp
+        - event_type
+        - session_id
+        - data_blob
+        - prev_hash
+    redaction:
+      enabled: true
+      sensitive_keys:
+        - email_body
+        - message
+        - password
+        - token
+        - secret
+        - api_key
+    tail_detection:
+      enabled: true
+      verify_on_startup: true

@@ -1,0 +1,8 @@
+friction:
+  enabled: true
+  base_delay_seconds: 2.0
+  tier_multiplier: 1.5
+  validation:
+    min_multiplier: 0.0
+    max_multiplier: 10.0
+    error_message: "Friction multiplier must be ≥ 0"
