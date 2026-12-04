@@ -1831,3 +1831,32 @@ select {
     transition: none !important;
   }
 }
+
+/* ===================== Integrated Safeguard safety surfaces ===================== */
+.adx-confirmation-wrap {
+  margin: 0 0 14px;
+  padding: 0 4px;
+}
+
+.adx-safety-banner {
+  margin: 10px 4px;
+  border-color: rgba(248, 113, 113, 0.42);
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.adx-bubble--agent .feedback-chips {
+  border-top-color: rgba(167, 139, 250, 0.25);
+}
+
+.adx-right-panel .memory-inspector {
+  margin-top: 10px;
+  padding: 12px;
+  background: rgba(18, 13, 52, 0.78);
+  border-color: rgba(167, 139, 250, 0.25);
+  box-shadow: none;
+}
+
+.adx-right-panel .memory-list {
+  max-height: 260px;
+}

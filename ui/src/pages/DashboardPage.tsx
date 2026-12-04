@@ -24,8 +24,18 @@ import {
   User,
   X,
 } from "lucide-react";
-import { sendAgentMessage } from "../api/adaptixClient";
+import {
+  sendAgentMessage,
+  sendVoiceTranscript,
+  syncPersonaProfile,
+  type AgentChatResponse,
+} from "../api/adaptixClient";
+import { ConfirmationCard } from "../components/ConfirmationCard";
+import { FeedbackChips } from "../components/FeedbackChips";
+import type { IntentDiffData } from "../components/IntentDiffCard";
 import { Logo } from "../components/Logo";
+import { MemoryInspector } from "../components/MemoryInspector";
+import type { PreflightData } from "../components/PreflightBadge";
 import { VoiceOrb } from "../components/VoiceOrb";
 import { Waveform } from "../components/Waveform";
 import { useVoice } from "../hooks/useVoice";
@@ -89,6 +99,17 @@ export const DashboardPage: React.FC = () => {
     "activity" | "settings" | "help" | null
   >(null);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    confirmationId: string;
+    toolName: string;
+    argumentsData: Record<string, unknown>;
+    message: string;
+    decisionType: string;
+    preflight?: PreflightData | null;
+    intentDiff?: IntentDiffData | null;
+  } | null>(null);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const [safetyNotice, setSafetyNotice] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -152,18 +173,34 @@ export const DashboardPage: React.FC = () => {
         ]);
       }, 180);
 
-      const response = await sendAgentMessage({
-        sessionId: activeChat.id,
-        message: cleanText,
-        modality,
-        attachmentName: currentAttachment,
-        persona: {
-          ageGroup: onboarding.ageGroup,
-          education: onboarding.education,
-          professionalBackground: onboarding.professionalBackground,
-          others: onboarding.others,
-        },
-      });
+      const persona = {
+        ageGroup: onboarding.ageGroup,
+        education: onboarding.education,
+        professionalBackground: onboarding.professionalBackground,
+        others: onboarding.others,
+      };
+
+      let response: AgentChatResponse;
+      if (modality === "voice") {
+        // Voice goes through /voice so voice taint, readback, and the
+        // bilingual intent diff are applied by the backend.
+        response = await sendVoiceTranscript({
+          sessionId: activeChat.id,
+          transcript: cleanText,
+          confidence: 0.85,
+          languageCode: "en-US",
+          sourceVerified: true,
+        });
+      } else {
+        response = await sendAgentMessage({
+          sessionId: activeChat.id,
+          message: cleanText,
+          modality,
+          attachmentName: currentAttachment,
+          languageCode: "en-US",
+          persona,
+        });
+      }
 
       setAgentActivitySteps([
         { id: "understand", label: "Understanding your request", status: "done" },
@@ -176,6 +213,34 @@ export const DashboardPage: React.FC = () => {
         content: response.reply,
         modality: "text",
       });
+
+      if (response.canaryTripped || response.frozen) {
+        setSafetyNotice(
+          "Memory canary tripwire tripped — this session is frozen and tool execution is blocked."
+        );
+        pushActivityLog(
+          "Canary tripwire",
+          "Outbound canary leak blocked; session frozen."
+        );
+      }
+
+      if (response.requiresConfirmation && response.confirmationId) {
+        const preflight = response.preflight;
+        const firstCall = response.toolCalls[0];
+        setPendingAction({
+          confirmationId: response.confirmationId,
+          toolName:
+            preflight?.tool_name || firstCall?.tool_name || "privileged_action",
+          argumentsData: (preflight?.arguments ??
+            firstCall?.arguments ??
+            {}) as Record<string, unknown>,
+          message: response.reply,
+          decisionType: response.decisionType || response.decision || "confirm",
+          preflight,
+          intentDiff: response.intentDiff,
+        });
+      }
+
       pushActivityLog(
         `Agent response (${response.source})`,
         response.adaptedSummary
@@ -207,6 +272,17 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     setVoiceStatus(voice.voiceState, voice.error, voice.transcript);
   }, [voice.voiceState, voice.error, voice.transcript, setVoiceStatus]);
+
+  // Mirror the ADAPTIX onboarding profile into the backend persona engine so
+  // replies are styled for the real session, not just the local store.
+  useEffect(() => {
+    void syncPersonaProfile({
+      sessionId: activeChatId,
+      background: onboarding.professionalBackground,
+      domain: onboarding.education,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChatId]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -499,6 +575,12 @@ export const DashboardPage: React.FC = () => {
                         )}
                       </div>
                       <div>{msg.content}</div>
+                      {msg.role === "agent" && (
+                        <FeedbackChips
+                          sessionId={activeChat.id}
+                          turnId={msg.id}
+                        />
+                      )}
                     </div>
                   ))}
 
@@ -538,6 +620,36 @@ export const DashboardPage: React.FC = () => {
                 </section>
               )}
             </div>
+
+            {safetyNotice && (
+              <div className="adx-info-banner adx-safety-banner" role="alert">
+                {safetyNotice}
+              </div>
+            )}
+
+            {pendingAction && (
+              <div className="adx-confirmation-wrap">
+                <ConfirmationCard
+                  confirmationId={pendingAction.confirmationId}
+                  sessionId={activeChat?.id || "adaptix-web"}
+                  toolName={pendingAction.toolName}
+                  argumentsData={pendingAction.argumentsData}
+                  message={pendingAction.message}
+                  decisionType={pendingAction.decisionType}
+                  preflight={pendingAction.preflight}
+                  intentDiff={pendingAction.intentDiff}
+                  onResolved={(outcome) => {
+                    pushActivityLog("Confirmation", outcome.message);
+                    appendMessage(activeChat?.id || "adaptix-web", {
+                      role: "agent",
+                      content: outcome.message,
+                      modality: "text",
+                    });
+                    setPendingAction(null);
+                  }}
+                />
+              </div>
+            )}
 
             <div className="adx-composer-area">
               {attachedFile && (
@@ -712,6 +824,38 @@ export const DashboardPage: React.FC = () => {
                   </span>
                 ))}
               </div>
+            </div>
+
+            <div className="adx-panel-card">
+              <div className="adx-panel-card-head">
+                <h2>Memory</h2>
+                <button
+                  type="button"
+                  className="adx-mini-pill-btn"
+                  aria-pressed={memoryOpen}
+                  onClick={() => setMemoryOpen((v) => !v)}
+                >
+                  {memoryOpen ? "Hide" : "Inspect"}
+                </button>
+              </div>
+              {memoryOpen ? (
+                <MemoryInspector
+                  sessionId={activeChat?.id || "adaptix-web"}
+                  onClose={() => setMemoryOpen(false)}
+                />
+              ) : (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: "12.5px",
+                    lineHeight: 1.5,
+                    color: "var(--adx-text-muted)",
+                  }}
+                >
+                  See what Safeguard remembers, how confident it is, and forget
+                  any fact.
+                </p>
+              )}
             </div>
 
             <div className="adx-panel-card">
