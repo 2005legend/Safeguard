@@ -1,0 +1,50 @@
+:root {
+  /* Core Backgrounds */
+  --adx-bg-base: #0a0720;
+  --adx-bg-center: #150f3a;
+  --adx-glow-tl: #2b1b6b;
+  --adx-glow-br: #4a24b8;
+
+  /* Accents */
+  --adx-accent: #7c5cff;
+  --adx-accent-mid: #8b6bff;
+  --adx-accent-bright: #9b7bff;
+  --adx-accent-light: #c4b2ff;
+  --adx-accent-orb-top: #b9a3ff;
+  --adx-accent-orb-deep: #3d25a8;
+
+  /* Text */
+  --adx-text-primary: #ffffff;
+  --adx-text-secondary: #d6d0f2;
+  --adx-text-muted: #c9c3ea;
+  --adx-text-subtle: #a49cc8;
+
+  /* Surfaces */
+  --adx-glass-bg: rgba(22, 16, 62, 0.6);
+  --adx-glass-bg-strong: rgba(18, 13, 52, 0.78);
+  --adx-glass-border: rgba(167, 139, 250, 0.25);
+  --adx-glass-radius: 18px;
+
+  /* Chips & Pills */
+  --adx-chip-bg: rgba(30, 24, 70, 0.55);
+  --adx-chip-border: rgba(167, 139, 250, 0.28);
+  --adx-chip-selected-bg: rgba(124, 92, 255, 0.32);
+  --adx-chip-selected-border: #9b7bff;
+
+  /* Inputs */
+  --adx-input-bg: rgba(20, 15, 52, 0.7);
+  --adx-input-border: rgba(167, 139, 250, 0.28);
+  --adx-input-radius: 10px;
+  --adx-focus-ring: #9b7bff;
+
+  /* Semantic */
+  --adx-online: #22c55e;
+  --adx-online-soft: rgba(34, 197, 94, 0.16);
+  --adx-online-border: rgba(34, 197, 94, 0.35);
+  --adx-danger: #fca5a5;
+  --adx-danger-bg: rgba(239, 68, 68, 0.14);
+  --adx-danger-border: rgba(248, 113, 113, 0.42);
+
+  /* Typography */
+  --adx-font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
