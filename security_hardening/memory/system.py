@@ -221,3 +221,10 @@ class MemorySystem:
             session_id=stored_session_id,
             encryption_key_id=int(stored_key_id),
         )
+
+    def delete(self, key: str) -> bool:
+        """Delete a key. Returns ``True`` when a row was removed."""
+        with self._connection() as conn:
+            cursor = conn.execute("DELETE FROM memory WHERE key = ?", (key,))
+            conn.commit()
+            return cursor.rowcount > 0

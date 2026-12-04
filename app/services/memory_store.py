@@ -34,3 +34,13 @@ class AppMemoryService:
             taint=taint,
         )
         return list(entries.keys())
+
+    def entries(
+        self, session_id: str, include_expired: bool = False
+    ) -> List[Dict[str, Any]]:
+        return self.store.get_entries(
+            session_id, include_expired=include_expired
+        )
+
+    def delete(self, session_id: str, key: str) -> bool:
+        return self.store.delete_memory(session_id, key)

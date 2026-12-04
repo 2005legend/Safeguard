@@ -182,6 +182,15 @@ class PersonaProfile:
     )
     last_level_change: float = 0.0
     steps: str = "grouped"  # "one_at_a_time" | "grouped" | "batched"
+    # Dynamic user intelligence profile (Gap 1): optional onboarding context.
+    background: str = "unknown"  # "student" | "non_technical" | "developer" | ...
+    domain: str = "general"  # e.g. "finance", "healthcare", "education"
+    preferred_language: str = "en-US"
+    topic_familiarity: Dict[str, float] = field(default_factory=dict)
+    # Continuous feedback loop (Gap 10).
+    feedback_counts: Dict[str, int] = field(default_factory=dict)
+    last_feedback: Optional[str] = None
+    response_strategy: str = "direct"  # "direct" | "confirm_first" | "step_by_step"
 
 
 @dataclass
