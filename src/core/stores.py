@@ -8,6 +8,7 @@ import os
 import time
 from typing import Any, Dict, List, Optional
 
+from security_hardening.keys import load_memory_key
 from security_hardening.memory.gate import ProvenanceGate
 from security_hardening.memory.system import MemorySystem, SecurityError
 from security_hardening.shared import TaintLabel as SecurityTaintLabel
@@ -74,7 +75,12 @@ class MemoryStore:
         if memory_system is not None:
             self.memory_system = memory_system
         else:
-            key = encryption_key or os.urandom(32)
+            if encryption_key is not None:
+                key = encryption_key
+            elif os.environ.get("MEMORY_ENCRYPTION_KEY"):
+                key = load_memory_key()
+            else:
+                key = os.urandom(32)
             self.memory_system = MemorySystem(
                 db_path=":memory:",
                 provenance_gate=ProvenanceGate.from_config(),

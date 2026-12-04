@@ -1,5 +1,13 @@
 """Service container exposing patchable module-level instances."""
 
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+load_dotenv(_PROJECT_ROOT / ".env", override=False)
+load_dotenv(_PROJECT_ROOT / "TalkTrans" / ".env", override=False)
+
 from app.security.egress_filter import IntegratedEgressFilter
 from src.core.orchestrator import Orchestrator
 
