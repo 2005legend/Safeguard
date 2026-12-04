@@ -1,0 +1,18 @@
+egress:
+  filtering:
+    enabled: true
+    redaction_marker: "[REDACTED]"
+    phone:
+      enabled: true
+      min_digits: 7
+      exclude_dates: true
+      exclude_currency: true
+      allow_context_window: true
+    email:
+      enabled: true
+      allow_context_window: true
+    url_exfiltration:
+      enabled: true
+      scan_entire_url: true
+      decode_percent_encoding: true
+      min_sensitive_value_length: 4

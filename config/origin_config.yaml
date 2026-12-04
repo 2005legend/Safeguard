@@ -1,0 +1,9 @@
+origin:
+  tracking:
+    enabled: true
+    log_invocations: true
+    max_chain_depth: 3
+  authorization:
+    tool_derived_requires_user_request: true
+    block_autonomous_chains: true
+    alert_on_block: true

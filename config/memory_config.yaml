@@ -1,0 +1,17 @@
+memory:
+  encryption:
+    key_env_var: MEMORY_ENCRYPTION_KEY
+    algorithm: AES-GCM-256
+    nonce_size_bytes: 12
+  provenance:
+    enabled: true
+    write_authority:
+      user_input_handler:
+        - USER_TEXT
+      tool_executor:
+        - TOOL_TAINTED
+        - TOOL_DERIVED
+      system:
+        - USER_TEXT
+        - TOOL_TAINTED
+        - TOOL_DERIVED
