@@ -45,3 +45,15 @@ persona:
     language_switch:
       direction: reset
       weight: 1.0
+    feedback_too_complex:
+      direction: novice
+      weight: 1.0
+    feedback_too_basic:
+      direction: expert
+      weight: 1.0
+    feedback_wrong:
+      direction: novice
+      weight: 1.0
+    feedback_helpful:
+      direction: stabilize
+      weight: 0.5

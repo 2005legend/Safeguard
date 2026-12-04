@@ -55,6 +55,19 @@ DEFAULT_SIGNAL_DIRECTIONS: Dict[str, str] = {
     "confirmation_declined": "expert",
     "confirmation_accepted": "stabilize",
     "language_switch": "reset",
+    # Explicit feedback controls (Gap 10).
+    "feedback_too_complex": "novice",
+    "feedback_too_basic": "expert",
+    "feedback_wrong": "novice",
+    "feedback_helpful": "stabilize",
+}
+
+FEEDBACK_SIGNAL_MAP: Dict[str, str] = {
+    "helpful": "feedback_helpful",
+    "too_complex": "feedback_too_complex",
+    "too_basic": "feedback_too_basic",
+    "wrong": "feedback_wrong",
+    "clarify": "clarification_requested",
 }
 
 _CLARIFICATION_PATTERNS = (
@@ -128,6 +141,9 @@ class PersonaAdaptationEngine:
         session_id: str,
         level: str,
         accessibility_mode: Optional[bool] = None,
+        background: Optional[str] = None,
+        domain: Optional[str] = None,
+        preferred_language: Optional[str] = None,
     ) -> PersonaProfile:
         """Apply an explicit user level choice immediately and reset counters.
 
@@ -145,6 +161,53 @@ class PersonaAdaptationEngine:
         updated.confidence_per_field["level"] = 1.0
         if accessibility_mode is not None:
             updated.accessibility_mode = bool(accessibility_mode)
+        if background is not None:
+            updated.background = str(background).strip().lower() or "unknown"
+            updated.confidence_per_field["background"] = 1.0
+        if domain is not None:
+            updated.domain = str(domain).strip().lower() or "general"
+            updated.confidence_per_field["domain"] = 1.0
+        if preferred_language is not None:
+            updated.preferred_language = str(preferred_language)
+            updated.confidence_per_field["preferred_language"] = 1.0
+        self._profiles[session_id] = updated
+        self._persist_to_memory(session_id, updated)
+        return updated
+
+    def record_feedback(self, session_id: str, feedback: str) -> PersonaProfile:
+        """Apply an explicit feedback chip and adapt the failure strategy.
+
+        ``wrong`` twice in a row switches the response strategy to
+        ``confirm_first`` so the assistant verifies intent before acting.
+        """
+        normalized = (feedback or "").strip().lower()
+        signal_type = FEEDBACK_SIGNAL_MAP.get(normalized)
+        if signal_type is None:
+            raise ValueError(f"Unsupported feedback value: {feedback!r}")
+
+        profile = self.get_profile(session_id)
+        counts = dict(profile.feedback_counts)
+        counts[normalized] = counts.get(normalized, 0) + 1
+
+        updated = self.record_signal(
+            session_id,
+            AdaptationSignal(
+                signal_type=signal_type,
+                turn_id=f"feedback-{counts[normalized]}",
+                observed_value=normalized,
+            ),
+        )
+        updated.feedback_counts = counts
+        updated.last_feedback = normalized
+
+        if normalized == "wrong" and counts.get("wrong", 0) >= 2:
+            updated.response_strategy = "confirm_first"
+        elif normalized == "too_complex":
+            updated.response_strategy = "step_by_step"
+        elif normalized in ("helpful", "too_basic") and counts.get("wrong", 0) == 0:
+            updated.response_strategy = "direct"
+
+        updated.version = max(updated.version, profile.version + 1)
         self._profiles[session_id] = updated
         self._persist_to_memory(session_id, updated)
         return updated
@@ -309,6 +372,13 @@ class PersonaAdaptationEngine:
             consecutive_signal_count=dict(current.consecutive_signal_count),
             last_level_change=now,
             steps=str(spec.get("steps", "grouped")),
+            background=current.background,
+            domain=current.domain,
+            preferred_language=current.preferred_language,
+            topic_familiarity=dict(current.topic_familiarity),
+            feedback_counts=dict(current.feedback_counts),
+            last_feedback=current.last_feedback,
+            response_strategy=current.response_strategy,
         )
 
     def _persist_to_memory(self, session_id: str, profile: PersonaProfile) -> None:
@@ -327,6 +397,13 @@ class PersonaAdaptationEngine:
                 "version": profile.version,
                 "steps": profile.steps,
                 "last_level_change": profile.last_level_change,
+                "background": profile.background,
+                "domain": profile.domain,
+                "preferred_language": profile.preferred_language,
+                "topic_familiarity": profile.topic_familiarity,
+                "feedback_counts": profile.feedback_counts,
+                "last_feedback": profile.last_feedback,
+                "response_strategy": profile.response_strategy,
             },
             sort_keys=True,
         )
@@ -361,5 +438,23 @@ class PersonaAdaptationEngine:
                 prof.version = int(data.get("version", version))
                 prof.accessibility_mode = bool(data.get("accessibility_mode", False))
                 prof.last_level_change = float(data.get("last_level_change", 0.0))
+                prof.background = str(data.get("background", "unknown"))
+                prof.domain = str(data.get("domain", "general"))
+                prof.preferred_language = str(
+                    data.get("preferred_language", "en-US")
+                )
+                if isinstance(data.get("topic_familiarity"), dict):
+                    prof.topic_familiarity = {
+                        str(k): float(v)
+                        for k, v in data["topic_familiarity"].items()
+                    }
+                if isinstance(data.get("feedback_counts"), dict):
+                    prof.feedback_counts = {
+                        str(k): int(v) for k, v in data["feedback_counts"].items()
+                    }
+                prof.last_feedback = data.get("last_feedback")
+                prof.response_strategy = str(
+                    data.get("response_strategy", "direct")
+                )
                 return prof
         return None
