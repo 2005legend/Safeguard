@@ -101,6 +101,20 @@ def test_memory_and_persona_and_activity_endpoints():
     assert fav.status_code == 200
 
 
+def test_spa_client_routes_serve_index_html():
+    """ADAPTIX uses BrowserRouter, so deep links must return the SPA shell."""
+    import pytest
+
+    dist = Path(__file__).resolve().parent.parent.parent / "ui" / "dist"
+    if not (dist / "index.html").is_file():
+        pytest.skip("ui/dist not built")
+
+    for path in ("/login", "/app", "/onboarding/2", "/onboarding/3", "/safeguard"):
+        res = client.get(path)
+        assert res.status_code == 200
+        assert '<div id="root">' in res.text
+
+
 def test_config_validator_passes_project_configs():
     validator = ConfigValidator(Path(__file__).resolve().parent.parent.parent / "config")
     result = validator.validate_all_configs()
