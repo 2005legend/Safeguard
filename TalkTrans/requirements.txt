@@ -1,0 +1,6 @@
+sarvamai
+python-dotenv
+soundfile
+pandas
+jiwer
+scipy

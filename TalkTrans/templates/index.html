@@ -1,0 +1,110 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalkTrans | Tanglish Voice Translator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <main class="container">
+
+        <header class="header">
+            <div class="logo">TalkTrans</div>
+            <p>TalkTrans — AI-Powered Tanglish Voice Translation</p>
+            <h1>Speak Naturally. Translate Instantly.</h1>
+            <p class="description">
+                Speak naturally in Tanglish and get your Tamil-English
+                transcript along with its English translation.
+            </p>
+        </header>
+
+        <section class="record-card">
+
+            <h2>Record or Upload Audio</h2>
+
+            <p class="hint">
+                Record your voice or select an existing audio file.
+                Maximum recording length: 30 seconds.
+            </p>
+
+            <div class="record-controls">
+                <button id="recordBtn" class="primary-btn">
+                    Start Recording
+                </button>
+
+                <button id="stopBtn" class="secondary-btn" disabled>
+                    Stop Recording
+                </button>
+            </div>
+
+            <p id="recordStatus" class="status">
+                Ready to record
+            </p>
+
+            <div class="divider">OR</div>
+
+            <label for="audioUpload" class="upload-area">
+                <span class="upload-icon">↑</span>
+                <strong>Choose an audio file</strong>
+                <span>WAV, MP3, M4A, WEBM, OGG or FLAC</span>
+            </label>
+
+            <input
+                type="file"
+                id="audioUpload"
+                accept=".wav,.mp3,.m4a,.webm,.ogg,.flac"
+                hidden
+            >
+
+            <p id="fileName" class="file-name">
+                No file selected
+            </p>
+
+            <audio id="audioPreview" controls hidden></audio>
+
+            <button id="processBtn" class="process-btn" disabled>
+                Translate Audio
+            </button>
+
+            <p id="processingStatus" class="status"></p>
+
+        </section>
+
+        <section id="resultsSection" class="results" hidden>
+
+            <h2>Your Results</h2>
+
+            <div class="result-card">
+                <h3>Tamil-English Transcript</h3>
+                <p id="codemixResult"></p>
+                <button class="copy-btn" data-target="codemixResult">
+                    Copy Transcript
+                </button>
+            </div>
+
+            <div class="result-card">
+                <h3>English Translation</h3>
+                <p id="englishResult"></p>
+                <button class="copy-btn" data-target="englishResult">
+                    Copy Translation
+                </button>
+            </div>
+
+            <p id="responseTime" class="response-time"></p>
+
+        </section>
+
+        <footer>
+            <p>ADAPTIX — AI-Powered Tanglish Voice Translation</p>
+        </footer>
+
+    </main>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+
+</body>
+</html>

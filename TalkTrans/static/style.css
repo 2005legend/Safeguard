@@ -1,0 +1,244 @@
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: #0b1020;
+    color: #f4f6ff;
+    min-height: 100vh;
+    padding: 35px 18px;
+}
+
+.container {
+    max-width: 850px;
+    margin: auto;
+}
+
+.header {
+    text-align: center;
+    margin-bottom: 35px;
+}
+
+.logo {
+    display: inline-block;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: #9eafff;
+    margin-bottom: 12px;
+}
+
+.subtitle {
+    color: #8e9bbd;
+    font-size: 11px;
+    letter-spacing: 3px;
+    margin-bottom: 18px;
+}
+
+.header h1 {
+    font-size: clamp(30px, 5vw, 43px);
+    margin-bottom: 12px;
+}
+
+.description {
+    color: #aab3ca;
+    line-height: 1.7;
+    max-width: 580px;
+    margin: auto;
+}
+
+.record-card,
+.result-card {
+    background: #151d32;
+    border: 1px solid #293653;
+    border-radius: 18px;
+    padding: 28px;
+}
+
+.record-card {
+    text-align: center;
+}
+
+.record-card h2,
+.results h2 {
+    margin-bottom: 12px;
+}
+
+.hint {
+    color: #aab3ca;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 25px;
+}
+
+.record-controls {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+button {
+    border: none;
+    border-radius: 9px;
+    padding: 12px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.primary-btn,
+.process-btn {
+    background: #788cff;
+    color: white;
+}
+
+.primary-btn:hover,
+.process-btn:hover {
+    background: #6278f5;
+}
+
+.secondary-btn {
+    background: #283550;
+    color: white;
+}
+
+.secondary-btn:hover {
+    background: #354665;
+}
+
+.status {
+    color: #aab3ca;
+    font-size: 13px;
+    margin-top: 15px;
+}
+
+.divider {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    color: #8290ad;
+    font-size: 12px;
+    margin: 25px 0;
+}
+
+.divider::before,
+.divider::after {
+    content: "";
+    height: 1px;
+    background: #35415c;
+    flex: 1;
+}
+
+.upload-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    padding: 25px;
+    border: 1px dashed #6477a3;
+    border-radius: 12px;
+    cursor: pointer;
+    color: #e0e6ff;
+}
+
+.upload-area:hover {
+    background: #1c2944;
+}
+
+.upload-area span {
+    color: #9daaca;
+    font-size: 12px;
+}
+
+.upload-icon {
+    font-size: 28px;
+}
+
+.file-name {
+    color: #aab3ca;
+    font-size: 13px;
+    margin: 15px 0;
+    overflow-wrap: anywhere;
+}
+
+#audioPreview {
+    display: block;
+    width: 100%;
+    margin: 15px 0;
+}
+
+.process-btn {
+    width: 100%;
+    margin-top: 12px;
+}
+
+.results {
+    margin-top: 30px;
+}
+
+.results h2 {
+    margin-bottom: 18px;
+}
+
+.result-card {
+    margin-bottom: 16px;
+}
+
+.result-card h3 {
+    color: #9eafff;
+    font-size: 16px;
+    margin-bottom: 15px;
+}
+
+.result-card p {
+    color: #f0f2fa;
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    margin-bottom: 18px;
+}
+
+.copy-btn {
+    background: #283550;
+    color: white;
+    padding: 9px 15px;
+}
+
+.copy-btn:hover {
+    background: #354665;
+}
+
+.response-time {
+    color: #9daaca;
+    font-size: 13px;
+    text-align: center;
+}
+
+footer {
+    text-align: center;
+    color: #7886a4;
+    font-size: 12px;
+    margin-top: 35px;
+}
+
+@media (max-width: 550px) {
+    .record-card,
+    .result-card {
+        padding: 20px;
+    }
+
+    .record-controls button {
+        width: 100%;
+    }
+}
