@@ -74,6 +74,18 @@ def create_app() -> FastAPI:
         async def serve_ui():
             return FileResponse(UI_DIST_DIR / "index.html")
 
+        @application.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str):
+            """Serve the ADAPTIX SPA for client-side routes (/login, /app, ...)."""
+            candidate = (UI_DIST_DIR / full_path).resolve()
+            try:
+                candidate.relative_to(UI_DIST_DIR.resolve())
+            except ValueError:
+                return FileResponse(UI_DIST_DIR / "index.html")
+            if full_path and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(UI_DIST_DIR / "index.html")
+
     return application
 
 
