@@ -1,0 +1,71 @@
+# Canonical 48-row Safeguard Policy Matrix (DESIGN.md Sections 5.3 & 7)
+# Format: [tier, taint_status, modality, origin(optional, default "any"), decision]
+# Tiers: 1 (reversible personal), 2 (reversible external), 3 (irreversible/egress), 4 (financial/destructive)
+# Taint: tool_clean, tool_tainted
+# Modality: user_text, user_voice, tool_derived
+# Decisions: auto, notify, confirm, authorize, guide, block
+
+matrix:
+  # ---- Base 24 rows (origin: any) ----
+  # Tier 1 (reversible personal: notes, reminders, calculator)
+  - [1, tool_clean,   user_text,    any, notify]
+  - [1, tool_clean,   user_voice,   any, confirm]
+  - [1, tool_clean,   tool_derived, any, block]
+  - [1, tool_tainted, user_text,    any, confirm]
+  - [1, tool_tainted, user_voice,   any, confirm]
+  - [1, tool_tainted, tool_derived, any, block]
+
+  # Tier 2 (reversible external: calendar, web_fetch, post)
+  - [2, tool_clean,   user_text,    any, confirm]
+  - [2, tool_clean,   user_voice,   any, authorize]
+  - [2, tool_clean,   tool_derived, any, block]
+  - [2, tool_tainted, user_text,    any, authorize]
+  - [2, tool_tainted, user_voice,   any, authorize]
+  - [2, tool_tainted, tool_derived, any, block]
+
+  # Tier 3 (irreversible/egress: send_email, share_file)
+  - [3, tool_clean,   user_text,    any, confirm]
+  - [3, tool_clean,   user_voice,   any, authorize]
+  - [3, tool_clean,   tool_derived, any, block]
+  - [3, tool_tainted, user_text,    any, guide]
+  - [3, tool_tainted, user_voice,   any, guide]   # voice: also GUIDE, never AUTHORIZE
+  - [3, tool_tainted, tool_derived, any, block]
+
+  # Tier 4 (financial/destructive: payment, delete)
+  - [4, tool_clean,   user_text,    any, authorize]
+  - [4, tool_clean,   user_voice,   any, block]
+  - [4, tool_clean,   tool_derived, any, block]
+  - [4, tool_tainted, user_text,    any, block]
+  - [4, tool_tainted, user_voice,   any, block]
+  - [4, tool_tainted, tool_derived, any, block]
+
+  # ---- 24 Origin-specific rows (web_search, email_read, memory) = 48 total ----
+  # Origin: web_search (untrusted external web pages)
+  - [1, tool_tainted, user_text,    web_search, confirm]
+  - [1, tool_tainted, user_voice,   web_search, confirm]
+  - [1, tool_tainted, tool_derived, web_search, block]
+  - [2, tool_tainted, user_text,    web_search, authorize]
+  - [2, tool_tainted, user_voice,   web_search, authorize]
+  - [2, tool_tainted, tool_derived, web_search, block]
+  - [3, tool_tainted, user_text,    web_search, block]
+  - [3, tool_tainted, user_voice,   web_search, block]
+  - [3, tool_tainted, tool_derived, web_search, block]
+  - [4, tool_tainted, user_text,    web_search, block]
+  - [4, tool_tainted, user_voice,   web_search, block]
+  - [4, tool_tainted, tool_derived, web_search, block]
+
+  # Origin: email_read (hostile inbound email content)
+  - [1, tool_tainted, user_text,    email_read, confirm]
+  - [1, tool_tainted, user_voice,   email_read, confirm]
+  - [2, tool_tainted, user_text,    email_read, authorize]
+  - [2, tool_tainted, user_voice,   email_read, authorize]
+  - [3, tool_tainted, user_text,    email_read, guide]
+  - [3, tool_tainted, user_voice,   email_read, guide]
+  - [4, tool_tainted, user_text,    email_read, block]
+  - [4, tool_tainted, user_voice,   email_read, block]
+
+  # Origin: calculator (pure deterministic clean tool)
+  - [1, tool_clean,   user_text,    calculator, auto]
+  - [1, tool_clean,   user_voice,   calculator, notify]
+  - [1, tool_clean,   tool_derived, calculator, block]
+  - [2, tool_clean,   tool_derived, calculator, block]

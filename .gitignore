@@ -8,3 +8,7 @@ __pycache__/
 *.sqlite3
 .env
 *.zip
+.coverage
+htmlcov/
+node_modules/
+ui/dist/

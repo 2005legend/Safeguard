@@ -1,0 +1,80 @@
+"""Safeguard FastAPI application entry point."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.api.routes import chat, confirm, memory, persona, voice
+from app.config.validator import validate_configuration_on_startup
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+CONFIG_DIR = PROJECT_ROOT / "config"
+UI_DIST_DIR = PROJECT_ROOT / "ui" / "dist"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
+    load_dotenv(PROJECT_ROOT / "TalkTrans" / ".env", override=False)
+    validate_configuration_on_startup(CONFIG_DIR)
+    yield
+
+
+def create_app() -> FastAPI:
+    application = FastAPI(
+        title="Voice Assistant API",
+        description="Safeguard — Persona-Adaptive, Context-Aware Autonomous Action Agent",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    application.include_router(chat.router, tags=["chat"])
+    application.include_router(voice.router, tags=["voice"])
+    application.include_router(confirm.router, tags=["confirm"])
+    application.include_router(memory.router, tags=["memory"])
+    application.include_router(persona.router, tags=["persona"])
+
+    @application.get("/health")
+    async def health():
+        return {"status": "ok", "service": "safeguard"}
+
+    @application.get("/favicon.ico", include_in_schema=False)
+    async def favicon():
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+            '<rect width="64" height="64" rx="14" fill="#4f46e5"/>'
+            '<path d="M32 10L50 18V33C50 44 42 52 32 56C22 52 14 44 14 33V18L32 10Z" '
+            'fill="#10b981"/></svg>'
+        )
+        return Response(content=svg, media_type="image/svg+xml")
+
+    if UI_DIST_DIR.is_dir():
+        assets_dir = UI_DIST_DIR / "assets"
+        if assets_dir.is_dir():
+            application.mount(
+                "/assets", StaticFiles(directory=assets_dir), name="ui-assets"
+            )
+
+        @application.get("/")
+        async def serve_ui():
+            return FileResponse(UI_DIST_DIR / "index.html")
+
+    return application
+
+
+app = create_app()

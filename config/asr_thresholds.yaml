@@ -1,0 +1,7 @@
+asr_thresholds:
+  en-US: 0.70
+  ta-IN: 0.55
+  hi-IN: 0.55
+readback:
+  enabled: true
+  prompt_template: "I heard: {text}. Is that correct?"

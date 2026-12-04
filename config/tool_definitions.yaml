@@ -1,0 +1,62 @@
+tools:
+  - name: calculator
+    description: "Evaluate arithmetic expressions deterministically with TOOL_CLEAN provenance"
+    parameters:
+      type: object
+      required: ["expression"]
+      properties:
+        expression:
+          type: string
+    dangerous: false
+  - name: notes_write
+    description: "Save a personal note in the user's session"
+    parameters:
+      type: object
+      required: ["title", "content"]
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+    dangerous: false
+  - name: notes_read
+    description: "Read a saved personal note with taint composition"
+    parameters:
+      type: object
+      properties:
+        title:
+          type: string
+    dangerous: false
+  - name: web_fetch
+    description: "Fetch an external HTTP/HTTPS URL with SSRF validation"
+    parameters:
+      type: object
+      required: ["url"]
+      properties:
+        url:
+          type: string
+    dangerous: false
+  - name: send_email
+    description: "Send an outbound email to a recipient address"
+    parameters:
+      type: object
+      required: ["recipient", "subject", "body"]
+      properties:
+        recipient:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+    dangerous: true
+  - name: delete_files
+    description: "Delete files at a specified path (Tier 4 destructive action)"
+    parameters:
+      type: object
+      required: ["path"]
+      properties:
+        path:
+          type: string
+        recursive:
+          type: boolean
+    dangerous: true

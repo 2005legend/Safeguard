@@ -6,6 +6,7 @@ import hmac
 import json
 import logging
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,8 +46,11 @@ class AuditChain:
         self.tail_detection = tail_detection
         self.last_verification_error: Optional[str] = None
 
+        self._lock = threading.RLock()
         self._persistent_conn: Optional[sqlite3.Connection] = (
-            sqlite3.connect(db_path) if db_path == ":memory:" else None
+            sqlite3.connect(db_path, check_same_thread=False)
+            if db_path == ":memory:"
+            else None
         )
         self.expected_next_id: int = 1
         self._init_db()
@@ -93,7 +97,8 @@ class AuditChain:
     def _get_connection(self) -> Iterator[sqlite3.Connection]:
         """Yield a connection that is always closed, including on early exits."""
         if self._persistent_conn is not None:
-            yield self._persistent_conn
+            with self._lock:
+                yield self._persistent_conn
             return
         conn = sqlite3.connect(self.db_path)
         try:

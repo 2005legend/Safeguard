@@ -1,0 +1,10 @@
+speech_to_text:
+  provider: azure
+  model: saaras:v4
+  language: ta-IN
+supported_formats:
+  - webm
+  - wav
+  - mp3
+  - ogg
+max_duration_seconds: 60

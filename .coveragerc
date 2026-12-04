@@ -1,0 +1,10 @@
+[run]
+source = src,app,security_hardening
+branch = True
+omit =
+    */tests/*
+    */__init__.py
+
+[report]
+show_missing = True
+skip_covered = False

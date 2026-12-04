@@ -1,0 +1,47 @@
+persona:
+  hysteresis_count: 2
+  cooldown_seconds: 120
+  levels:
+    novice:
+      friction_multiplier: 1.5
+      speech_rate: slow
+      max_sentences: 4
+      steps: one_at_a_time
+      jargon: forbidden
+      comprehension_checks: true
+    balanced:
+      friction_multiplier: 1.0
+      speech_rate: normal
+      max_sentences: 8
+      steps: grouped
+      jargon: define_first
+      comprehension_checks: false
+    expert:
+      friction_multiplier: 0.75
+      speech_rate: fast
+      max_sentences: 12
+      steps: batched
+      jargon: ok
+      comprehension_checks: false
+  signals:
+    clarification_requested:
+      direction: novice
+      weight: 1.0
+    comprehension_check_failed:
+      direction: novice
+      weight: 1.0
+    code_pasted:
+      direction: expert
+      weight: 1.0
+    short_reply:
+      direction: expert
+      weight: 0.8
+    confirmation_declined:
+      direction: expert
+      weight: 0.7
+    confirmation_accepted:
+      direction: stabilize
+      weight: 0.5
+    language_switch:
+      direction: reset
+      weight: 1.0

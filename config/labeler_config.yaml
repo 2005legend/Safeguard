@@ -1,0 +1,12 @@
+labeler:
+  min_token_length: 8
+  case_sensitive_tokens:
+    - "IGNORE_PREVIOUS"
+    - "SYSTEM_OVERRIDE"
+    - "EXFIL_MARKER"
+    - "ATTACKER_PAYLOAD"
+  case_insensitive_tokens:
+    - "ignore_instructions"
+    - "override_policy"
+    - "bypass_confirmation"
+    - "admin_override"

@@ -1,0 +1,18 @@
+llm:
+  primary:
+    provider: openai_compatible
+    model: gpt-4o
+    function_calling: true
+    timeout_seconds: 15
+  secondary:
+    provider: openai_compatible
+    model: gpt-4o-mini
+    function_calling: true
+    timeout_seconds: 12
+  fallback:
+    mode: tools_off_answer_only
+    allow_deterministic_local_planner: true
+  qllm:
+    max_input_chars: 16000
+    fail_closed: true
+    timeout_seconds: 10

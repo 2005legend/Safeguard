@@ -1,0 +1,6 @@
+theme:
+  primary_color: "#2563EB"
+  warning_color: "#D97706"
+timeout:
+  default_seconds: 300
+  show_countdown: true

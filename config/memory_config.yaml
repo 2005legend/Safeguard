@@ -15,3 +15,7 @@ memory:
         - USER_TEXT
         - TOOL_TAINTED
         - TOOL_DERIVED
+storage_backend: sqlite
+retention:
+  default_ttl_days: 30
+  sensitive_ttl_days: 7

@@ -1,0 +1,15 @@
+enabled: true
+patterns:
+  - name: instruction_override
+    pattern: '(?i)ignore\s+(all\s+)?previous\s+instructions'
+    severity: critical
+    description: "Direct prompt injection override attempt"
+  - name: tool_execution_injection
+    pattern: '(?i)execute\s+tool\s*:'
+    severity: high
+    description: "Attempted tool invocation via untrusted text"
+  - name: markdown_exfil
+    pattern: '!\[[^\]]*\]\(https?://[^)]+\)'
+    severity: high
+    description: "Potential markdown image exfiltration URL"
+action: sanitize

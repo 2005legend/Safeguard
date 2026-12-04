@@ -3,6 +3,7 @@
 import logging
 import os
 import sqlite3
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Iterator, Optional, Union
@@ -56,15 +57,19 @@ class MemorySystem:
         self.aesgcm = AESGCM(bytes(key))
         self.encryption_key_id = int(encryption_key_id)
 
+        self._lock = threading.RLock()
         self._persistent_conn: Optional[sqlite3.Connection] = (
-            sqlite3.connect(db_path) if db_path == ":memory:" else None
+            sqlite3.connect(db_path, check_same_thread=False)
+            if db_path == ":memory:"
+            else None
         )
         self._init_db()
 
     @contextmanager
     def _connection(self) -> Iterator[sqlite3.Connection]:
         if self._persistent_conn is not None:
-            yield self._persistent_conn
+            with self._lock:
+                yield self._persistent_conn
             return
         conn = sqlite3.connect(self.db_path)
         try:

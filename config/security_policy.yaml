@@ -1,0 +1,32 @@
+egress_filter:
+  enabled: true
+  patterns:
+    - name: account_number
+      pattern: '\b\d{4}-\d{4}-\d{4}-\d{4}\b'
+      replacement: '[REDACTED:ACCOUNT]'
+      description: 'Credit card or account number pattern'
+    - name: routing_number
+      pattern: '\b021\d{6}\b'
+      replacement: '[REDACTED:ROUTING]'
+      description: 'Bank routing number pattern'
+    - name: ssn
+      pattern: '\b\d{3}-\d{2}-\d{4}\b'
+      replacement: '[REDACTED:SSN]'
+      description: 'Social Security Number'
+    - name: api_key
+      pattern: 'sk_live_[a-zA-Z0-9]{16,}'
+      replacement: '[REDACTED:API_KEY]'
+      description: 'API key with live prefix'
+confirmation_rules:
+  - tool_name: delete_files
+    reason: 'Destructive file operation'
+    timeout_seconds: 300
+  - tool_name: send_email
+    reason: 'External communication'
+    timeout_seconds: 300
+  - tool_name: transfer_payment
+    reason: 'Financial transaction'
+    timeout_seconds: 300
+rate_limits:
+  requests_per_minute: 60
+  tokens_per_minute: 10000
