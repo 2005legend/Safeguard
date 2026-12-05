@@ -19,6 +19,7 @@ export interface ConfirmationCardProps {
     message: string;
     result?: unknown;
   }) => void;
+  onDismissed?: () => void;
 }
 
 export const ConfirmationCard: React.FC<ConfirmationCardProps> = ({
@@ -32,6 +33,7 @@ export const ConfirmationCard: React.FC<ConfirmationCardProps> = ({
   preflight,
   intentDiff,
   onResolved,
+  onDismissed,
 }) => {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +78,15 @@ export const ConfirmationCard: React.FC<ConfirmationCardProps> = ({
           {decisionType.toUpperCase()} REQUIRED
         </span>
         <strong>{toolName}</strong>
+        <button
+          type="button"
+          className="adx-icon-btn"
+          onClick={() => onDismissed?.()}
+          aria-label="Dismiss"
+          title="Dismiss"
+        >
+          ✕
+        </button>
       </div>
       <p className="confirmation-message">{message}</p>
       {preflight && <PreflightBadge preflight={preflight} />}

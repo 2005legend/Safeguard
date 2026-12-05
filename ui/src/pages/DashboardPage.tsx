@@ -715,6 +715,7 @@ export const DashboardPage: React.FC = () => {
                     });
                     setPendingAction(null);
                   }}
+                  onDismissed={() => setPendingAction(null)}
                 />
               </div>
             )}
