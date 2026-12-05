@@ -98,10 +98,90 @@ class OpenAICompatibleProvider:
             self.timeout_seconds = float(timeout_seconds)
         self._client = client
         self._disabled = _truthy(os.environ.get("SAFEGUARD_LLM_DISABLED"))
+        try:
+            self._max_retries = max(
+                0, int(os.environ.get("SAFEGUARD_LLM_RETRIES", 2))
+            )
+        except (TypeError, ValueError):
+            self._max_retries = 2
+
+    async def _post_with_retries(
+        self, url: str, payload: Dict[str, Any]
+    ) -> Any:
+        """POST once, retrying free-tier 429/timeout errors with backoff.
+
+        Free gateway models rate-limit aggressively; a transient 429 or a
+        RequestTimeout should retry instead of pushing the planner into its
+        deterministic stub. Non-retryable client errors (4xx except 429) and
+        exhausted attempts raise normally.
+        """
+        import asyncio
+
+        import httpx
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        last_error: Optional[BaseException] = None
+        for attempt in range(self._max_retries + 1):
+            try:
+                if self._client is not None:
+                    response = await self._client.post(
+                        url, headers=headers, json=payload
+                    )
+                else:
+                    async with httpx.AsyncClient(
+                        timeout=self.timeout_seconds
+                    ) as client:
+                        response = await client.post(
+                            url, headers=headers, json=payload
+                        )
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                retryable = status_code == 429 or status_code >= 500
+                if not retryable or attempt >= self._max_retries:
+                    raise
+                last_error = exc
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                if attempt >= self._max_retries:
+                    raise
+                last_error = exc
+            backoff = min(8.0, 1.5 * (attempt + 1))
+            await asyncio.sleep(backoff)
+        raise last_error  # pragma: no cover - loop always raises or returns
 
     @property
     def available(self) -> bool:
         return bool(self.api_key) and not self._disabled
+
+    async def chat_text(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.2,
+        max_tokens: int = 700,
+    ) -> str:
+        """Raw completion text (no JSON contract) for prose-style replies."""
+        if not self.available:
+            raise RuntimeError("LLM provider is not configured")
+
+        payload = {
+            "model": self.model,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+
+        data = await self._post_with_retries(
+            f"{self.base_url}/chat/completions", payload
+        )
+        return data.get("choices", [{}])[0].get("message", {}).get("content", "")
 
     async def chat_json(
         self,
@@ -123,30 +203,9 @@ class OpenAICompatibleProvider:
             ],
         }
 
-        if self._client is not None:
-            response = await self._client.post(
-                f"{self.base_url}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=payload,
-            )
-        else:
-            import httpx
-
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                response = await client.post(
-                    f"{self.base_url}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {self.api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
-                )
-
-        response.raise_for_status()
-        data = response.json()
+        data = await self._post_with_retries(
+            f"{self.base_url}/chat/completions", payload
+        )
         content = (
             data.get("choices", [{}])[0]
             .get("message", {})

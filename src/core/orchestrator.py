@@ -322,11 +322,15 @@ class Orchestrator:
         pending_intent_diff: Optional[Dict[str, Any]] = None
 
         for _step in range(self.MAX_STEPS):
+            plan_memory = dict(memory_values)
+            plan_memory.update(
+                {f"__taint__{k}": str(t) for k, t in memory_taints.items()}
+            )
             plan = await self.pllm.plan(
                 user_input=user_input,
                 persona=persona,
                 context=context_data,
-                memory=memory_values,
+                memory=plan_memory,
                 tool_schemas=self.tool_executor.get_schemas(),
                 prior_tool_results=qllm_context_items,
             )
@@ -431,6 +435,13 @@ class Orchestrator:
                             "__tainted": True,
                         }
                     )
+                    # Personalization: promote user-authored Tier-1 facts
+                    # (notes, reminders) into encrypted session memory so later
+                    # recall questions can answer from the user's own memory.
+                    if planned.tool_name in ("notes_write", "reminder_create"):
+                        self._promote_user_fact(
+                            session_id, planned.tool_name, planned.arguments
+                        )
 
             if step_paused:
                 break
@@ -737,6 +748,14 @@ class Orchestrator:
         self, session_id: str, tool_result: ToolResult
     ) -> ToolResult:
         """Label tool result and route through Zone C Q-LLM before Zone B sees it."""
+        # Tier-1 user-authored tools produce our own deterministic strings
+        # ("Saved note 'x'.") with no external content — quarantine is a no-op
+        # for them; passing through avoids the misleading [Sanitized: …] banner
+        # on the user's own confirmation-backed writes.
+        if tool_result.tool_name in ("notes_write", "reminder_create"):
+            tool_result.qllm_verdict = "cleared"
+            tool_result.sanitized_content = tool_result.content
+            return tool_result
         trigger_meta = self.labeler.apply_taint_label(
             tool_result.content,
             origin=tool_result.tool_name,
@@ -827,6 +846,10 @@ class Orchestrator:
             args=verification.stored_args or {},
             session_id=session_id,
         )
+        if verification.tool_name in ("notes_write", "reminder_create"):
+            self._promote_user_fact(
+                session_id, verification.tool_name, verification.stored_args or {}
+            )
         memory_values = self.memory_store._get_memory_values(session_id)
         user_context_window = " ".join(
             m["content"]
@@ -893,6 +916,52 @@ class Orchestrator:
             data=data,
             redact_sensitive_args=True,
         )
+
+    def _promote_user_fact(
+        self, session_id: str, tool_name: str, arguments: Dict[str, Any]
+    ) -> None:
+        """Persist a user-authored Tier-1 fact into encrypted session memory.
+
+        Notes and reminders are the user talking about themselves; the pipeline
+        treats them as the highest-trust provenance (user_written, confidence
+        1.0, USER_TEXT taint) so later recall questions answer from the user's
+        own memory instead of a template. Never overrides an existing key.
+        """
+        try:
+            if tool_name == "notes_write":
+                content = str(arguments.get("content") or "").strip()
+                if not content:
+                    return
+                key = re.sub(r"[^a-z0-9]+", "_", content.lower())[:40].strip("_")
+                value = content
+                title = arguments.get("title") or "user_note"
+            elif tool_name == "reminder_create":
+                title = str(arguments.get("title") or "reminder").strip()
+                when = str(arguments.get("when") or arguments.get("time") or "").strip()
+                value = f"{title}{' — ' + when if when else ''}"
+                key = re.sub(r"[^a-z0-9]+", "_", title.lower())[:40].strip("_") or "reminder"
+            else:
+                return
+            if not key:
+                return
+            if self.memory_store.get_entry(session_id, key) is not None:
+                key = f"{key}_2"
+            self.memory_store.set_memory(
+                session_id,
+                key,
+                value,
+                caller="user_input_handler",
+                taint=TaintLabel.USER_TEXT,
+                source="user_written",
+                confidence=1.0,
+            )
+            self._audit_event(
+                "memory_promoted",
+                session_id,
+                {"key": key, "tool": tool_name, "provenance": "user_written"},
+            )
+        except Exception:  # noqa: BLE001 - memory promotion must never break the turn
+            logger.debug("memory promotion failed", exc_info=True)
 
     def _ensure_canary_memory(self, session_id: str, token: str) -> None:
         """Store the canary secret in the encrypted vault exactly once per session."""

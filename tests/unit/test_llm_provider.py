@@ -52,7 +52,11 @@ def test_provider_reads_configuration_from_env(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_chat_json_uses_injected_client():
+async def test_chat_json_uses_injected_client(monkeypatch):
+    # The suite import-time disables the provider via tests/conftest.py to keep
+    # pipeline tests deterministic; an explicitly constructed provider with a
+    # key and injected client must still work regardless of ambient env.
+    monkeypatch.setenv("SAFEGUARD_LLM_DISABLED", "0")
     class FakeResponse:
         def raise_for_status(self):
             return None
