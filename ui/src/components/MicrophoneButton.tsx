@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { IntentDiffData } from "./IntentDiffCard";
 import { PreflightData } from "./PreflightBadge";
+import { authHeaders } from "../api/adaptixClient";
 
 export enum RecordingState {
   IDLE = "IDLE",
@@ -158,6 +159,7 @@ export const MicrophoneButton: React.FC<MicrophoneButtonProps> = ({
 
       const res = await fetch(endpoint, {
         method: "POST",
+        headers: authHeaders(),
         body: formData,
       });
 
@@ -186,7 +188,11 @@ export const MicrophoneButton: React.FC<MicrophoneButtonProps> = ({
       formData.append("language_code", languageCode);
       formData.append("source_verified", "true");
 
-      const res = await fetch(endpoint, { method: "POST", body: formData });
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: authHeaders(),
+        body: formData,
+      });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         throw new Error(errBody.detail || `Voice transcript failed (${res.status})`);

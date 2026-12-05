@@ -1,3 +1,4 @@
+import { authHeaders } from "../api/adaptixClient";
 import React, { useState } from "react";
 
 export type FeedbackValue = "helpful" | "too_complex" | "too_basic" | "wrong";
@@ -38,7 +39,10 @@ export const FeedbackChips: React.FC<FeedbackChipsProps> = ({
     try {
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders(),
+        },
         body: JSON.stringify({
           session_id: sessionId,
           feedback: value,

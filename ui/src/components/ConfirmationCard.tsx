@@ -1,3 +1,4 @@
+import { authHeaders } from "../api/adaptixClient";
 import React, { useState } from "react";
 import { IntentDiffCard, IntentDiffData } from "./IntentDiffCard";
 import { PreflightBadge, PreflightData } from "./PreflightBadge";
@@ -42,7 +43,10 @@ export const ConfirmationCard: React.FC<ConfirmationCardProps> = ({
     try {
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders(),
+        },
         body: JSON.stringify({
           session_id: sessionId,
           confirmation_id: confirmationId,

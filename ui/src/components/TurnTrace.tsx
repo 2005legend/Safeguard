@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import type { PreflightData } from "./PreflightBadge";
+import { authHeaders } from "../api/adaptixClient";
 
 export interface TurnTraceData {
   decision: string;
@@ -76,7 +77,7 @@ export const TurnTrace: React.FC<TraceProps> = ({ sessionId, trace }) => {
     try {
       const res = await fetch(
         `/activity?session_id=${encodeURIComponent(sessionId)}`,
-        { headers: { Accept: "application/json" } }
+        { headers: { Accept: "application/json", ...authHeaders() } }
       );
       if (!res.ok) throw new Error("trace unavailable");
       const data = (await res.json()) as {

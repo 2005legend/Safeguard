@@ -1,3 +1,4 @@
+import { authHeaders } from "../api/adaptixClient";
 import React, { useState } from "react";
 
 export type BackgroundOption =
