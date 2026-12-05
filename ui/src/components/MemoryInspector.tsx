@@ -70,7 +70,12 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
   }, [endpoint, sessionId]);
 
   useEffect(() => {
-    void load();
+    // Defer the initial fetch so state updates happen outside the effect body
+    // (avoids a synchronous cascading render) and cancel it on unmount.
+    const timer = window.setTimeout(() => {
+      void load();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load]);
 
   const forget = async (key: string) => {
