@@ -332,3 +332,75 @@ IMPACT — Why it matters
 ADAPTIX — AI that understands you, with safety you can verify.
 Demo: 127.0.0.1:8123 · DESIGN.md · DEMO.md · tests in repo
 Thank you — questions?
+
+============================================================
+SLIDE 13 — APPENDIX: SYSTEM ARCHITECTURE
+============================================================
+Full-bleed diagram. Standalone copies: ADAPTIX_Safeguard_Architecture.png / .pdf
+
+Legend: ZONE A · deterministic · ZONE B · planner LLM · ZONE C · extractor LLM · ZONE D · hostile
+
+BAND 1 — PRESENTATION + EDGE
+Client — React 18 + Vite + TypeScript (ui/src)
+  Routes: /login · /onboarding/profile · /onboarding/voice · /app
+  Pages: LoginPage · OnboardingProfilePage · OnboardingVoicePage · DashboardPage
+  Components: ConfirmationCard · IntentDiffCard · PreflightBadge · MemoryInspector · ActivityPanel · FeedbackChips · MicrophoneButton · VoiceOrb
+  State: useAdaptixStore (Zustand, session-namespaced) · adaptixClient.ts
+  Input: Web Speech API SpeechRecognition (en-US / ta-IN / hi-IN) + text fallback
+Edge — FastAPI (app/main.py :: create_app())
+  POST /chat · POST /voice · POST /confirm
+  GET /memory · GET /memory/entries · POST /memory · DELETE /memory/{key}
+  GET /persona · POST /persona · POST /persona/feedback
+  GET /activity · GET /health · GET / (SPA)
+  Façade: app/services → OrchestratorService.process_chat_async() → Orchestrator.process_request_detailed()
+  Cross-cutting: CORS · lifespan config validation (18 YAML) · static ui/dist + SPA fallback · one patchable service singleton
+
+BAND 2 — ZONE A CONTROL PLANE (11 stages)
+Stage 0 · canary: CanaryTripwire.plant(session) → CANARY_MEM_* honey-token in vault; a frozen session short-circuits with CANARY_EXFIL_TRIPPED
+01 INPUT → text / modality / asr_confidence
+02 PERSONA → level + friction_multiplier
+03 INTENT → {intent, slots, ambiguity, stakes}
+04 P-LLM PLAN → PlannedToolCall[]
+05 ARG TAINT → args[] + TOOL_CLEAN | TOOL_TAINTED
+06 MATRIX → one of 6 decisions, fail-closed
+07 CONFIRM → ConfirmationCard / action_id / token
+08 EXECUTE → ToolResult{success, content, taint}
+09 Q-LLM ROUTE → verdict: cleared | unsafe
+10 EGRESS → filtered_text + redactions[]
+11 MEMORY + AUDIT → encrypted entry + audit event
+↺ RE-PLAN → returns to stage 04; max 25 steps
+Decision semantics: AUTO no friction · NOTIFY act, then tell · CONFIRM one-tap approve · AUTHORIZE re-auth + approve · GUIDE explain, require edit · BLOCK refuse + audit
+
+BAND 3 — LLM ISOLATION + ENFORCEMENT + TOOLS
+Zone B + C · LLM isolation
+  PLLM.plan() → PlannedToolCall[]; no execution authority
+  Sees: user text · persona style · context · memory · 11 tool schemas
+  Never sees: raw web/email text, secrets, canary keys, audit state
+  Q-LLM (C): reads hostile text; no tools, memory or secrets; typed JSON only, always TOOL_TAINTED
+  Provider: OpenAI-compatible via SAFEGUARD_LLM_*; deterministic fallback when unset
+  Isolation: planner never reads hostile text; same process, so deep copy + schema validation are compensating controls
+Zone A enforcement
+  PermissionMatrix · 48 rows, fail-closed, friction first
+  ArgTaintLabeler · provenance by span, 8-char minimum
+  ConfirmationEngine · 300 s TTL, single-use, deep copy
+  preflight.py · blast radius + intent diff card
+  CanaryTripwire · CANARY_MEM_* leak → session freeze
+  EgressFilter · PII redaction + exfil URL scan
+  SSRFValidator · scheme, private IP, DNS resolution
+  TimeoutGuard · 15 s tools / 30 s orchestration
+Tools · 11 registered
+  T1 reversible personal: calculator · notes_write · notes_read · reminder_create · get_account_balance
+  T2 reversible external: web_fetch (SSRF-guarded) · calendar_create
+  T3 irreversible egress: send_email · share_file
+  T4 financial / destructive: delete_files · transfer_payment
+  Deep-copied args · schema validation · timeout · retry ×2 · taint-preserving idempotency cache
+
+BAND 4 — STATE, STORAGE + HOSTILE INPUT
+  Session state: ContextStore (values + taint map + history, per session) · ConfirmationEngine pending actions (max 5)
+  Encrypted memory: MemorySystem · AES-GCM · AAD binds session + key id + taint · ::meta = source, confidence, TTL, conflict · canary key hidden
+  Audit chain: AuditChain · SQLite audit_log · HMAC-SHA256(ts ‖ event ‖ session ‖ data ‖ prev_hash) · verify_chain() powers chain_valid on GET /activity
+  Config is policy: 18 YAML files (policy_matrix 48 · persona_signals · friction · egress · asr_thresholds · ssrf · tool_definitions · security_policy · audit · memory)
+  Zone D hostile: web · email · documents · APIs; enters only as tool results or Q-LLM extracts; D → C → A, never D → B; every byte stays TOOL_TAINTED
+
+INVARIANTS
+  unknown tier / taint / origin → BLOCK · voice never more permissive than text · Tier 4 by voice → BLOCK · persona adds friction, never removes it · taint is monotonic · canary in outbound → freeze + audit · AAD mismatch → SecurityError
