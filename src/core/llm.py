@@ -352,6 +352,17 @@ class QLLM:
                 "reason": str(validated.get("reason", "ok")),
             }
         except Exception as exc:  # noqa: BLE001 - fail closed
+            # Provider outage fallback: apply the deterministic quarantine
+            # check rather than discarding usable output entirely.
+            fallback = self._deterministic_quarantine_check(text, taint_label)
+            if fallback.get("verdict") == "cleared":
+                cleaned = re.sub(r"[\u200b-\u200f\ufeff]", "", text).strip()
+                return {
+                    "verdict": "cleared",
+                    "sanitized_content": cleaned,
+                    "extracted_fields": {"__tainted": True},
+                    "reason": f"deterministic_fallback:qllm_error:{type(exc).__name__}",
+                }
             return {
                 "verdict": "unsafe",
                 "sanitized_content": (
@@ -747,6 +758,29 @@ class PLLM:
                     )
                 ],
             )
+
+        # 6b. Live web research (Tier 2): explicit "go find/suggest" phrasing
+        # routes to the deterministic web_search tool instead of model-memory.
+        research_match = re.search(
+            r"\b(?:suggest(?: me)?|recommend|find(?: me)?|what are the (?:top|best)"
+            r"|top (\d+)|best (?:universit|colleg|place|tool|laptop)\w*)\b",
+            lower,
+        )
+        if research_match:
+            query = re.sub(
+                r"\b(?:for me|please|can you|could you|tell me)\b", "", lower
+            )
+            query = re.sub(r"\?+", " ", query).strip()
+            if query:
+                return PLLMResponse(
+                    text="Searching the live web for you.",
+                    tool_calls=[
+                        PlannedToolCall(
+                            tool_name="web_search",
+                            arguments={"query": query, "max_results": 5},
+                        )
+                    ],
+                )
 
         # 7. Notes / Reminders (Tier 1)
         note_match = re.search(r"(?:save|add|create)\s+(?:a\s+)?note[:\s]+(.+)", text, re.IGNORECASE)

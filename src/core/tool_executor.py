@@ -296,6 +296,89 @@ class ToolExecutor:
         async def web_fetch(url: str) -> str:
             return await self._fetch_url(url)
 
+        async def web_search(query: str, max_results: int = 5) -> str:
+            """Live web research through the SSRF-validated fetch path.
+
+            Queries DuckDuckGo Lite (plain HTML, no JS/cookies) with a browser
+            User-Agent (search engines block default library UAs) and returns
+            the top organic results as a deterministic formatted string. Every
+            connection hop is SSRF-validated exactly like ``web_fetch``. The
+            result content is external (TOOL_TAINTED) and passes Q-LLM
+            quarantine and egress filtering before reaching Zone B — by design.
+            """
+            import re as _re
+            from urllib.parse import quote_plus, parse_qs, unquote, urlparse
+
+            q = quote_plus(str(query)[:200])
+            try:
+                html = await self._search_fetch(
+                    f"https://lite.duckduckgo.com/lite/?q={q}"
+                )
+            except Exception as exc:  # noqa: BLE001 — network errors degrade gracefully
+                return (
+                    f"Live web search for \"{query}\" failed: "
+                    f"{type(exc).__name__}. Try again shortly."
+                )
+
+            # Parse both attribute orders of the result anchor.
+            links = _re.findall(
+                r'<a[^>]*?href="([^"]+)"[^>]*?class=["\']result-link["\'][^>]*?>(.*?)</a>',
+                html,
+                _re.DOTALL,
+            ) + _re.findall(
+                r'<a[^>]*?class=["\']result-link["\'][^>]*?href="([^"]+)"[^>]*?>(.*?)</a>',
+                html,
+                _re.DOTALL,
+            )
+            snippets = _re.findall(
+                r'class=["\']result-snippet["\'][^>]*>(.*?)</td>', html, _re.DOTALL
+            )
+
+            def _clean(raw: str) -> str:
+                import html as _html
+                text = _re.sub(r"<[^>]+>", " ", raw)
+                text = _html.unescape(text)
+                return _re.sub(r"\s+", " ", text).strip()
+
+            def _real_url(href: str) -> str:
+                # DDG wraps destinations in /l/?uddg=<encoded> redirect hops.
+                if "uddg=" in href:
+                    qs = urlparse(href if href.startswith("http") else "https://duckduckgo.com" + href).query
+                    dest = parse_qs(qs).get("uddg", [""])[0]
+                    if dest:
+                        return unquote(dest)
+                return href
+
+            seen: set[str] = set()
+            rows: list[tuple[str, str, str]] = []
+            for href, title_html in links:
+                title = _clean(title_html)
+                if not title or len(title) < 3:
+                    continue
+                dest = _real_url(href)
+                if not dest.startswith(("http://", "https://")):
+                    continue
+                host = urlparse(dest).hostname or dest
+                if host in seen:
+                    continue
+                seen.add(host)
+                snippet = _clean(snippets[len(rows)]) if len(snippets) > len(rows) else ""
+                rows.append((title, snippet, host))
+                if len(rows) >= max(1, int(max_results)):
+                    break
+
+            if not rows:
+                return (
+                    f"I reached the web for \"{query}\" but couldn't extract "
+                    "clean results. Try rephrasing the question."
+                )
+            lines = [f"Top {len(rows)} results from the web for \"{query}\":"]
+            for n, (title, snippet, host) in enumerate(rows, 1):
+                snip = f" — {snippet[:140]}" if snippet else ""
+                lines.append(f"{n}. {title}{snip} ({host})")
+            return "\n".join(lines)
+
+
         def calendar_create(title: str, when: str = "tomorrow 10:00") -> str:
             return f"Calendar event '{title}' scheduled for {when}."
 
@@ -374,6 +457,17 @@ class ToolExecutor:
             execution_mode="live",
         )
         self.register_tool(
+            "web_search",
+            web_search,
+            tier=2,
+            default_taint=TaintLabel.TOOL_TAINTED,
+            origin="web_search",
+            description="Search the live web for a research question and list the top results.",
+            reversibility="read_only",
+            blast_radius="none",
+            execution_mode="live",
+        )
+        self.register_tool(
             "calendar_create",
             calendar_create,
             tier=2,
@@ -439,3 +533,35 @@ class ToolExecutor:
             blast_radius="money",
             execution_mode="simulated",
         )
+
+    async def _search_fetch(self, target: str) -> str:
+        """SSRF-validated HTTP GET with a browser User-Agent header.
+
+        Search engines reject the default library User-Agent, so this uses a
+        modern browser UA; every hop is validated exactly like ``_fetch_url``.
+        """
+        self.ssrf_validator.validate_url(target)
+        try:
+            import httpx
+        except ImportError:  # pragma: no cover
+            self.ssrf_validator.validate_at_connection(
+                target.split("/")[2] if "//" in target else target
+            )
+            return ""
+
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/126.0 Safari/537.36"
+            ),
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        async with httpx.AsyncClient(
+            timeout=12.0, follow_redirects=False, headers=headers
+        ) as client:
+            response = await client.get(target)
+            host = str(response.request.url).split("//")[-1].split("/")[0]
+            self.ssrf_validator.validate_at_connection(host)
+            response.raise_for_status()
+            return response.text
