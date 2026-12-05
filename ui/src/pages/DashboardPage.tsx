@@ -321,14 +321,10 @@ export const DashboardPage: React.FC = () => {
   const voice = useVoice({
     languageCode: "en-US",
     onFinalTranscript: (spoken) => {
-      if (voiceModeOpen) {
-        void handleDispatchMessage(spoken, "voice");
-      } else {
-        setInput((prev) =>
-          sanitizeLiveInput(prev ? `${prev} ${spoken}` : spoken, 4000, true)
-        );
-        inputRef.current?.focus();
-      }
+      // Demo UX: speaking always dispatches. In Voice Mode the orb dispatches
+      // on its own; with the composer mic, finish-of-speech auto-sends so the
+      // answer lands in the same interface without a second click.
+      void handleDispatchMessage(spoken, "voice");
     },
   });
 
