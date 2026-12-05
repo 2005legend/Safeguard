@@ -17,10 +17,10 @@
 > **Unsafe execution** — generated actions touch real emails and real data with no isolation.
 > Every slide after this is our answer to one of these four."
 
-## Slide 4 — System design (90 s) ⚠️ *deck shows a proposed diagram — we turned it into running code; narrate the real thing*
-> "Here's the actual architecture — and everything on this diagram is running today. A message can arrive three ways: **Telegram via the Hermes agent on VM 1**, the **web dashboard**, or the **browser microphone**. All three converge on one session, one memory, one brain.
+## Slide 4 — System design (90 s) — the deck is intentionally architecture-only here; narrate live, point at the diagram boxes in order
+> "This is one controlled path to action. A message can arrive three ways: **Telegram via the Hermes agent on VM 1**, the **web dashboard**, or the **browser microphone**. All three converge on one session, one memory, one brain.
 > The brain is our **ADAPTIX backend**: the planner proposes tool calls, but a **deterministic policy kernel** — not the LLM — decides what may execute. Replies are written by free-tier models through our gateway, with a **paid cheapest-model fallback** for when rate limits hit.
-> And the new piece since the proposal: a **unified gateway and observability layer** — every turn, from every interface, lands in one activity feed with a live agent-log trace, so you can literally watch the agent think, gate, and execute."
+> And every converging path is wired through a **unified gateway** — every turn from every interface lands in one activity feed with a live agent-log trace, so you can watch the agent think, gate, and execute in the demo."
 
 ## Slide 5 — Experience layer (60 s)
 > "The guided journey: sign in, profile, voice-led onboarding, workspace. Persona signals — clarifications requested, code pasted, confirmation outcomes — feed a persona engine that changes *how* we talk: sentence budget, jargon handling, when to check comprehension. Critically, adaptation **only ever adds friction, never weakens security** — a novice user gets more explanation and more confirmations, not fewer."
@@ -39,12 +39,12 @@
 ## Slide 9 — Evidence (45 s)
 > "Measured, not claimed: **25 security hypothesis properties**, **69/69 productivity tests**, 10 frontend tests, **3/3 sandbox benchmarks**, plus nested-KV suites at 28/28 and 26/28. Around 280 backend tests pass on the integrated branch. Every number is inspectable in the repo, and the audit chain is checkable live during the demo."
 
-## Slide 10 — Delivery plan ⚠️ *deck says "phases" as future work — deliver it as DONE*
-> "The delivery plan listed three phases. **All three are built and running:**
-> **Phase 1, unified gateway** — ADAPTIX is wired to the VM agent bridges over a token-gated tunnel; the Telegram demo flow passes end to end.
-> **Phase 2, voice + identity** — the browser microphone transcribes on-device and posts through the stricter voice path: readback, intent diff, and a spoken auth phrase for privileged actions.
-> **Phase 3, observability** — one workspace streams task status, audit events, and memory — with the agent-log trace and cross-interface approve/deny you'll see in a second.
-> So let's demo it live."
+## Slide 10 — Delivery plan (deck-true wording) — narrate the phases as the plan on screen, then tell the status in one honest line each
+> "The delivery plan breaks unification into three phases, and the live demo flow on the right is exactly what we'll run.
+> **Phase 1, unified gateway** — connect ADAPTIX to the FastAPI core and route policy-cleared requests to the ATLAS tooling. *Status: done — the VM agent bridges talk to the policy-cleared pipeline over a token-gated tunnel, verified end-to-end with contract tests.*
+> **Phase 2, voice + identity** — replace the stub voice adapter with authenticated ASR and real controls. *Status: done — the browser mic transcribes on-device and posts through the stricter voice path: readback, intent diff, and a spoken auth phrase for privileged actions.*
+> **Phase 3, observability** — stream task status, audit events, and memory into one workspace. *Status: done — the dashboard shows the unified activity feed, live agent logs of every interface's communication, and cross-interface approve/deny.*
+> Keep the demo flow on screen as the storyline: personalize, act safely, prove execution. Let's run it."
 
 ---
 
