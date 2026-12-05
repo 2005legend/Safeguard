@@ -36,6 +36,7 @@ import type { IntentDiffData } from "../components/IntentDiffCard";
 import { Logo } from "../components/Logo";
 import { MemoryInspector } from "../components/MemoryInspector";
 import type { PreflightData } from "../components/PreflightBadge";
+import { TurnTrace } from "../components/TurnTrace";
 import { VoiceOrb } from "../components/VoiceOrb";
 import { Waveform } from "../components/Waveform";
 import { useVoice } from "../hooks/useVoice";
@@ -67,6 +68,40 @@ const SUGGESTION_CHIPS = [
     icon: <Code2 size={15} aria-hidden="true" />,
   },
 ];
+
+type TtsHints = {
+  language_code?: string;
+  numeric_rate?: number;
+};
+
+/** Speak a line with the browser voice. TTS is an enhancement, never a blocker. */
+function speakText(text: string, hints?: TtsHints | null): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const clean = text.trim();
+  if (!clean) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.lang = hints?.language_code || "en-US";
+    utterance.rate =
+      typeof hints?.numeric_rate === "number" ? hints.numeric_rate : 1;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // Ignore unsupported voices; the text reply is still on screen.
+  }
+}
+
+/** Confirmation dicts read badly aloud, so speak the human summary instead. */
+function speakReply(response: AgentChatResponse): void {
+  const hints = (
+    response as AgentChatResponse & { ttsHints?: TtsHints | null }
+  ).ttsHints;
+  const text =
+    response.requiresConfirmation && response.preflight?.human_summary
+      ? `${response.preflight.human_summary} Please approve or reject on screen.`
+      : response.reply;
+  speakText(text, hints);
+}
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -113,6 +148,7 @@ export const DashboardPage: React.FC = () => {
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastVoiceTurnRef = useRef(false);
 
   const activeChat = useMemo(
     () => chats.find((c) => c.id === activeChatId) ?? chats[0],
@@ -158,6 +194,7 @@ export const DashboardPage: React.FC = () => {
     setChatError(null);
     setIsSending(true);
     setVoiceModeOpen(false);
+    lastVoiceTurnRef.current = modality === "voice";
 
     appendMessage(activeChat.id, {
       role: "user",
@@ -221,7 +258,17 @@ export const DashboardPage: React.FC = () => {
         role: "agent",
         content: response.reply,
         modality: "text",
+        trace: {
+          decision: response.decision,
+          decisionType: response.decisionType,
+          toolsUsed: response.toolsUsed,
+          preflight: response.preflight ?? null,
+        },
       });
+
+      if (modality === "voice") {
+        speakReply(response);
+      }
 
       if (response.canaryTripped || response.frozen) {
         setSafetyNotice(
@@ -585,10 +632,16 @@ export const DashboardPage: React.FC = () => {
                       </div>
                       <div>{msg.content}</div>
                       {msg.role === "agent" && (
-                        <FeedbackChips
-                          sessionId={backendSessionId}
-                          turnId={msg.id}
-                        />
+                        <>
+                          <TurnTrace
+                            sessionId={backendSessionId}
+                            trace={msg.trace}
+                          />
+                          <FeedbackChips
+                            sessionId={backendSessionId}
+                            turnId={msg.id}
+                          />
+                        </>
                       )}
                     </div>
                   ))}
@@ -649,6 +702,9 @@ export const DashboardPage: React.FC = () => {
                   intentDiff={pendingAction.intentDiff}
                   onResolved={(outcome) => {
                     pushActivityLog("Confirmation", outcome.message);
+                    if (lastVoiceTurnRef.current) {
+                      speakText(outcome.message);
+                    }
                     appendMessage(activeChat?.id || "adaptix-web", {
                       role: "agent",
                       content: outcome.message,

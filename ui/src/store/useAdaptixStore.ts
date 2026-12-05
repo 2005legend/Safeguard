@@ -28,6 +28,13 @@ export interface ChatMessage {
   modality: "text" | "voice";
   attachmentName?: string;
   createdAt: string;
+  /** Deterministic pipeline outcome for this turn, shown in the trace card. */
+  trace?: {
+    decision: string;
+    decisionType: string | null;
+    toolsUsed: string[];
+    preflight?: unknown;
+  };
 }
 
 export interface ChatConversation {
@@ -381,6 +388,7 @@ export const useAdaptixStore = create<AdaptixState>()(
             ? sanitizeSingleLine(msg.attachmentName, 120)
             : undefined,
           createdAt: new Date().toISOString(),
+          trace: msg.trace,
         };
 
         set((state) => ({

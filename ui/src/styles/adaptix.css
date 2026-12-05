@@ -1383,6 +1383,132 @@ select {
   margin-bottom: 4px;
 }
 
+/* Per-turn deterministic pipeline trace card */
+.turn-trace {
+  margin-top: 10px;
+  border-top: 1px solid rgba(167, 139, 250, 0.18);
+  padding-top: 8px;
+}
+
+.turn-trace-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.trace-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.trace-chip.subtle {
+  background: rgba(139, 124, 246, 0.14);
+  color: rgba(196, 181, 253, 0.9);
+}
+
+.trace-chip.tool {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-weight: 600;
+}
+
+.trace-chip.tone-safe {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+.trace-chip.tone-warning {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+}
+
+.trace-chip.tone-danger {
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
+}
+
+.turn-trace-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--adx-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.turn-trace-toggle:hover {
+  color: var(--adx-text-primary, #e5e1ff);
+}
+
+.turn-trace-stages {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trace-stage {
+  display: grid;
+  grid-template-columns: 10px 150px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.trace-stage-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  align-self: center;
+}
+
+.trace-stage-label {
+  font-weight: 600;
+  color: rgba(228, 224, 255, 0.92);
+}
+
+.trace-stage-note {
+  color: var(--adx-text-muted);
+}
+
+.trace-raw summary {
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--adx-text-muted);
+  margin-top: 6px;
+}
+
+.trace-raw pre {
+  margin: 6px 0 0;
+  padding: 10px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 10px;
+  background: rgba(11, 7, 24, 0.85);
+  border: 1px solid rgba(167, 139, 250, 0.2);
+  font-size: 10.5px;
+  font-family: "Cascadia Code", Consolas, monospace;
+  color: rgba(212, 190, 255, 0.9);
+}
+
+.trace-raw-error {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #fca5a5;
+}
+
 .adx-typing {
   align-self: flex-start;
   display: inline-flex;

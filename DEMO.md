@@ -1,5 +1,8 @@
 # ADAPTIX × Safeguard — Demo Walkthrough
 
+> For the stage-by-stage final-round runbook (exact clicks, prompts, expected output,
+> timings, fallbacks and Q&A), see **[DEMO_SCRIPT.md](DEMO_SCRIPT.md)**.
+
 A five-minute path that shows every required feature working end to end.
 ADAPTIX is the default web app; Safeguard is the safety engine behind it.
 
