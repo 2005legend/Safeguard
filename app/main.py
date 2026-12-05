@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import chat, confirm, memory, persona, voice
@@ -42,6 +43,26 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Optional bearer-token gate for the ATLAS tunnel. When ADAPTIX_API_TOKEN is
+    # set, every API route requires "Authorization: Bearer <token>" (the local UI
+    # keeps working when the env var is unset). /health /assets /favicon stay open.
+    api_token = os.environ.get("ADAPTIX_API_TOKEN", "").strip()
+
+    @application.middleware("http")
+    async def bearer_gate(request: Request, call_next):
+        if api_token:
+            path = request.url.path
+            open_paths = {"/health", "/favicon.ico"}
+            is_static = (
+                path.startswith("/assets")
+                or (request.method == "GET" and "." in path.rsplit("/", 1)[-1])
+            )
+            if path not in open_paths and not is_static:
+                auth = request.headers.get("authorization", "")
+                if auth != f"Bearer {api_token}":
+                    return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+        return await call_next(request)
 
     application.include_router(chat.router, tags=["chat"])
     application.include_router(voice.router, tags=["voice"])
