@@ -1,0 +1,334 @@
+ADAPTIX × SAFEGUARD — FINAL ROUND CONTENT
+
+============================================================
+SLIDE 1 — TITLE
+============================================================
+ADAPTIX
+COMPUTE 50 · FINAL ROUND · 2026
+
+AI that understands you.
+And can be trusted to act.
+
+A persona-adaptive autonomous agent with deterministic safety rails — every privileged action is labeled, shown, and approved before it runs.
+
+• 48-row policy matrix
+• 266 backend tests
+• 0 E2E console errors
+
+Caption: Login → onboarding → dashboard. One coherent product, not a demo harness.
+
+============================================================
+SLIDE 2 — THE GAP MAP
+============================================================
+THE GAP MAP
+
+10 gaps in prior work. 10 features shipped.
+
+PersonaAgent, MemGPT and Letta each solve a slice. ADAPTIX closes the whole loop.
+
+01  Incomplete user understanding
+    → Dynamic User Intelligence Profile
+
+02  No knowledge-level adaptation
+    → Adaptive Knowledge & Explanation Engine
+
+03  Fragmented voice / text interaction
+    → Multilingual Voice & Text Interface
+
+04  Stale or contradictory memory
+    → Confidence-Based Adaptive Memory
+
+05  Ambiguous intent, missing context
+    → Context-Aware Intent Resolution
+
+06  Fragmented multi-step execution
+    → Multi-Tool Execution Engine
+
+07  No autonomy decision policy
+    → Intelligent Autonomy Decision Engine
+
+08  Weak authorization and risk control
+    → Risk-Based Permission Controller
+
+09  Prompt injection from external content
+    → Trusted Instruction Validation
+
+10  No feedback-driven improvement
+    → Continuous Feedback Engine
+
+Integration is the differentiator: ten capabilities, one architecture — not a checklist.
+Mapped 1:1 to the combined research gap analysis.
+
+============================================================
+SLIDE 3 — THE IDEA
+============================================================
+THE IDEA
+
+Adapt the experience, never the policy
+
+The model proposes. Deterministic code decides.
+
+Persona changes the style
+Length, jargon, pacing and friction adapt to the person — novice, balanced or expert.
+
+Policy stays deterministic
+Tier, taint and origin map to a fixed decision: notify, confirm, authorize, guide or block. Fail-closed by default.
+
+• Unknown input → BLOCK
+• Voice never more permissive than text
+• A persona cannot lower friction to zero
+
+ZONE A — TRUSTED — deterministic code
+Orchestrator · Matrix · Taint · Confirmation · Executor · Audit · Persona
+
+ZONE B — SEMI-TRUSTED — planner LLM
+Sees user text, persona fields and schema-validated Q-LLM fields only
+
+ZONE C — UNTRUSTED — extractor LLM
+No tools, no memory, no secrets; output is typed JSON, always TOOL_TAINTED
+
+ZONE D — HOSTILE — external world
+Web pages, email, documents, API responses
+
+Data flows D → C → A. Never directly D → B.
+
+============================================================
+SLIDE 4 — THE PRODUCT
+============================================================
+THE PRODUCT
+
+One product, end to end
+
+Onboarding, conversation, action, memory and audit share one session — live in the browser.
+
+• Onboarding → persona
+  Age, education and background become inspectable memory and a persona profile.
+
+• Inline pre-flight
+  Privileged actions pause for an Approve / Reject card — before execution.
+
+• Feedback chips
+  "Too complex" changes the next reply's length and jargon, not the policy.
+
+• Memory + activity
+  Every fact and every decision is visible, confidence-scored and auditable.
+
+Caption: ADAPTIX dashboard · desktop 1440×900
+
+============================================================
+SLIDE 5 — HOW IT WORKS
+============================================================
+HOW IT WORKS
+
+From a sentence to a safe action in 11 stages
+
+Each stage is deterministic, testable and logged. The loop is capped at 25 steps.
+
+01  Input — text + voice
+02  Persona — style + friction
+03  Intent — slots + stakes
+04  P-LLM — plans only
+05  Taint — label every arg
+06  Matrix — 48-row policy
+07  Confirm — hash-bound card
+08  Execute — sandbox + retry
+09  Q-LLM — check result
+10  Egress — redact PII
+11  Memory + audit — provenance + chain
+
+↺ RE-PLAN — max 25 steps, then report
+
+THE ONLY POSSIBLE DECISIONS
+NOTIFY · CONFIRM · AUTHORIZE · GUIDE · BLOCK
+
+4 trust zones
+48 policy rows
+11 tools
+25 max steps
+
+Fail-closed default
+Any unknown tier, taint or origin resolves to BLOCK — never to an accidental allow.
+
+============================================================
+SLIDE 6 — THE GUARDRAIL
+============================================================
+THE GUARDRAIL
+
+Safety is a 48-row truth table, not a vibe
+
+Tier × taint × modality × origin → one decision. Reviewable as config, enforceable in code.
+
+Tier | Examples | Text · clean | Text · tainted | Voice | Tool-derived
+Tier 1 | notes, calculator | NOTIFY | CONFIRM | CONFIRM | BLOCK
+Tier 2 | calendar, web_fetch | CONFIRM | AUTHORIZE | AUTHORIZE | BLOCK
+Tier 3 | send_email, share | CONFIRM | GUIDE | GUIDE | BLOCK
+Tier 4 | payment, delete | AUTHORIZE | BLOCK | BLOCK | BLOCK
+
+Table shows the base 24 rows; 24 origin-specific rows add web_search, email_read and memory contexts.
+
+Why a table wins
+• Finite and reviewable: every cell is a product decision, not model behavior.
+• Fail-closed: unknown tier, taint or origin resolves to BLOCK.
+• Friction is applied first; voice is never more permissive than text.
+• Origin rows catch poisoned web pages and inbound email.
+• Every row is unit-tested — policy changes ship with tests.
+
+48 rows · completeness + fail-closed tested
+Policy is config, so reviewers can diff it.
+
+============================================================
+SLIDE 7 — THE MOMENT BEFORE IMPACT
+============================================================
+THE MOMENT BEFORE IMPACT
+
+A card, not a guess
+
+Irreversible actions pause with the exact arguments, the blast radius, and no-undo warning.
+
+01  Pre-flight badge
+    Irreversible external · Tier 3 · Blast: external_recipient — derived from the tool, not the model.
+
+02  No-undo truth
+    "An email cannot be unsent." Shown before the click, not after.
+
+03  Intent diff
+    What you said → what will run, with arguments verified verbatim.
+
+04  Single-use approval
+    Hash-bound card, 300s TTL, deep-copied args; approve once and it is gone.
+
+Tier 4 by voice is BLOCKED by policy — not by model restraint.
+
+============================================================
+SLIDE 8 — THE MEMORY LAYER
+============================================================
+THE MEMORY LAYER
+
+Memory you can open, audit, and revoke
+
+Every fact carries its own confidence, source, taint and expiry — and can be deleted in one click.
+
+• Encrypted at rest
+  AES-GCM with metadata bound as AAD; tampering fails closed, not silently.
+
+• Provenance + taint
+  Origin and taint are restored on every read, so poisoned facts can't drive egress.
+
+• Explainable facts
+  Confidence, source, TTL and conflict flags on every record.
+
+• Revocable
+  One-click Forget; internal canary keys are never exposed by the inspector.
+
+Onboarding writes 4 facts. The inspector shows exactly what the agent knows — and what it will use next turn.
+
+============================================================
+SLIDE 9 — THE PERSONALIZATION
+============================================================
+THE PERSONALIZATION
+
+It adapts to you — without weakening the guardrails
+
+Signals change the reply style. They cannot change a policy decision.
+
+Level | Friction
+novice | 1.5× — short, step-by-step, jargon defined
+balanced | 1.0× — default pacing and detail
+expert | 0.75× — dense, no hand-holding
+
+Signal → level
+• clarification requested / too complex → novice
+• code pasted / too basic / short reply → expert
+• 2 consecutive signals required (hysteresis)
+
+Persona styles the reply. It cannot bypass the matrix.
+
+============================================================
+SLIDE 10 — THE EDGES
+============================================================
+THE EDGES
+
+Voice, exfiltration and audit — covered
+
+The three places agent demos usually break: speech, secrets leaving, and proving what happened.
+
+VOICE — Speech that fails safe
+• Browser SpeechRecognition, with ta/hi fallback for code-mixed speech.
+• Low confidence triggers a read-back before the agent acts.
+• Voice is never more permissive than text: Tier 4 voice is blocked.
+• Intent diff shown before every privileged spoken action.
+
+CANARY — A tripwire for exfiltration
+• A unique CANARY_MEM_* honey-token is planted in each session's vault.
+• Any canary in tool args or an outbound reply freezes the session.
+• CANARY_EXFIL_TRIPPED is written to the audit chain.
+• Internal canary keys never appear in the memory inspector.
+
+AUDIT — Proof, not logs
+• HMAC-keyed hash chain over every decision and execution.
+• Covers confirmation, rejection, feedback and memory changes.
+• chain_valid lets anyone verify the record was not edited.
+• GET /activity?session_id=… returns the full trail.
+
+Demo: /activity?session_id=… → {"chain_valid": true}
+
+============================================================
+SLIDE 11 — THE PROOF
+============================================================
+THE PROOF
+
+Built, tested, and verified — not just demoed
+
+Every claim on the previous slides is exercised by an automated suite.
+
+266 backend tests
+21 UI integration tests
+47 HTTP E2E checks
+10 browser flows
+
+Verification matrix
+Backend · pytest — 266 passed ✓
+UI · vitest — 21 passed / 9 files ✓
+Lint · ESLint — 0 warnings ✓
+Build · Vite — production build OK ✓
+HTTP E2E · live server — 47 / 47 ✓
+Browser E2E · Chromium — 10 / 10 flows ✓
+
+Defects found by E2E — and fixed
+• Long threads pushed the composer and Approve button below the fold → viewport-pinned dashboard.
+• Memory confidence badge clipped on long keys → ellipsized key, fixed badge.
+• Sessions could bleed across accounts → backend ids namespaced per account.
+
+0 console · page · network errors in the browser run
+
+4,130 Python LOC · 5,876 TypeScript LOC · 48 policy rows · 11 tools · 11 stages
+
+============================================================
+SLIDE 12 — WHAT'S NEXT
+============================================================
+WHAT'S NEXT
+
+A guardrail layer any agent can use
+
+The deterministic core is ready. The next step is production identity, connectors and policy authoring.
+
+NOW — Demo-ready today
+• Deterministic planner + optional live LLM via SAFEGUARD_LLM_* env.
+• 48-row policy matrix, pre-flight, canary and audit chain.
+• Real browser voice with a text fallback.
+• One-command demo: DEMO.md.
+
+NEXT — Production hardening
+• SSO / OIDC instead of local demo auth.
+• Hosted, encrypted memory with per-tenant keys.
+• More connectors: calendar, files, payments.
+• A policy-authoring UI with diff and approval.
+
+IMPACT — Why it matters
+• Safe autonomy for finance, health and education workflows.
+• Personalization without turning persona into an exploit.
+• An auditable control plane any agent framework can adopt.
+
+ADAPTIX — AI that understands you, with safety you can verify.
+Demo: 127.0.0.1:8123 · DESIGN.md · DEMO.md · tests in repo
+Thank you — questions?
