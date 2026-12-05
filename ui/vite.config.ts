@@ -6,13 +6,13 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/chat": "http://127.0.0.1:8000",
-      "/voice": "http://127.0.0.1:8000",
-      "/confirm": "http://127.0.0.1:8000",
-      "/memory": "http://127.0.0.1:8000",
-      "/persona": "http://127.0.0.1:8000",
-      "/activity": "http://127.0.0.1:8000",
-      "/health": "http://127.0.0.1:8000",
+      "/chat": "http://127.0.0.1:8123",
+      "/voice": "http://127.0.0.1:8123",
+      "/confirm": "http://127.0.0.1:8123",
+      "/memory": "http://127.0.0.1:8123",
+      "/persona": "http://127.0.0.1:8123",
+      "/activity": "http://127.0.0.1:8123",
+      "/health": "http://127.0.0.1:8123",
     },
   },
 });

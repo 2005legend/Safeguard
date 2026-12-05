@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { authHeaders } from "../api/adaptixClient";
 
 export interface MemoryEntryMeta {
   key: string;
@@ -53,7 +54,8 @@ export const MemoryInspector: React.FC<MemoryInspectorProps> = ({
     setError(null);
     try {
       const res = await fetch(
-        `${endpoint}?session_id=${encodeURIComponent(sessionId)}`
+        `${endpoint}?session_id=${encodeURIComponent(sessionId)}`,
+        { headers: { Accept: "application/json", ...authHeaders() } }
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
