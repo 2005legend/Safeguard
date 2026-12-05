@@ -7,6 +7,8 @@ import {
 } from "react-router-dom";
 import LegacySafeguardApp from "./App";
 import { DashboardPage } from "./pages/DashboardPage";
+import { ObservabilityDashboardPage } from "./pages/ObservabilityDashboardPage";
+import { DashboardShell } from "./components/DashboardShell";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingProfilePage } from "./pages/OnboardingProfilePage";
 import { OnboardingVoicePage } from "./pages/OnboardingVoicePage";
@@ -31,6 +33,23 @@ export const AdaptixRoutes: React.FC = () => {
       <Route path="/onboarding/3" element={<OnboardingVoicePage />} />
       <Route
         path="/app"
+        element={
+          <RequireAuth>
+            <DashboardShell />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<ObservabilityDashboardPage />} />
+        <Route path="tasks" element={<ObservabilityDashboardPage />} />
+        <Route path="memory" element={<ObservabilityDashboardPage />} />
+        <Route path="approvals" element={<ObservabilityDashboardPage />} />
+        <Route path="security" element={<ObservabilityDashboardPage />} />
+        <Route path="integrations" element={<ObservabilityDashboardPage />} />
+        <Route path="settings" element={<ObservabilityDashboardPage />} />
+      </Route>
+      {/* Legacy chat dashboard, now wrapped by the shell-free /console route */}
+      <Route
+        path="/console"
         element={
           <RequireAuth>
             <DashboardPage />

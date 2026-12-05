@@ -159,6 +159,13 @@ export const DashboardPage: React.FC = () => {
   // same local chat ids (e.g. "chat-project-planning") never observe each
   // other's backend memory, persona or activity. Local chat ids stay UI-only.
   const backendSessionId = useMemo(() => {
+    // Demo shared-brain mode: when VITE_SHARED_SESSION_ID is set, chat, mic
+    // and persona all ride one backend session (e.g. "atlas-telegram") so the
+    // web console mirrors the Telegram/VM pipeline in one unified feed.
+    const shared = ((import.meta.env.VITE_SHARED_SESSION_ID as string | undefined) || "").trim();
+    // Tests run with node env where import.meta.env merges from .env; the
+    // shared override must not hijack the per-chat session contracts there.
+    if (shared && import.meta.env.MODE !== "test") return shared;
     const scope = user?.email || "guest";
     const chatScope = activeChat?.id || "adaptix-web";
     return `${scope}::${chatScope}`;

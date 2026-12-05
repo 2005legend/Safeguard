@@ -13,3 +13,4 @@ htmlcov/
 node_modules/
 ui/dist/
 ~$*
+ui/.env

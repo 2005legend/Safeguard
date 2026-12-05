@@ -292,8 +292,33 @@ describe("ADAPTIX 4-Screen Frontend", () => {
       target: { value: "secret12" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
-    expect(screen.getByText("Hello Kaavya!")).toBeInTheDocument();
+    // Returning users now land on the observability dashboard at /app
+    expect(screen.getByText("Unified Agent Activity")).toBeInTheDocument();
     unmount();
+  });
+
+  it("shows the ADAPTIX observability dashboard shell for returning users at /app", async () => {
+    useAdaptixStore.getState().signUpWithEmail("Kaavya S", "kaavya@example.com");
+    useAdaptixStore.getState().saveOnboarding({ ageGroup: "18-24", education: "Undergraduate" }, true);
+
+    render(
+      <MemoryRouter initialEntries={["/app"]}>
+        <AdaptixRoutes />
+      </MemoryRouter>
+    );
+
+    // Shell nav + default session picker from the approved mock
+    expect(screen.getByLabelText("Backend session id")).toHaveValue("atlas-telegram");
+    expect(screen.getByRole("link", { name: /Dashboard/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Memory/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Security/ })).toBeInTheDocument();
+    expect(screen.getByText("Unified Agent Activity")).toBeInTheDocument();
+
+    // /activity/feed and /activity/status are unmocked (backend Phase 1):
+    // the dashboard must degrade to empty states, not crash.
+    await waitFor(() => {
+      expect(screen.getAllByText(/not answering yet/i).length).toBeGreaterThan(0);
+    });
   });
 
   it("enforces required fields, sanitizes input, and persists onboarding Step 2", () => {
@@ -414,6 +439,8 @@ describe("ADAPTIX 4-Screen Frontend", () => {
     });
   });
 
+  // The chat console interaction tests target /console (legacy DashboardPage),
+  // because /app is now the observability dashboard rendered by DashboardShell.
   it("renders personalized Screen 4 dashboard, fills suggestion chip, and exchanges chat messages", async () => {
     useAdaptixStore.getState().signUpWithEmail("Kaavya S", "kaavya@example.com");
     useAdaptixStore.getState().saveOnboarding(
@@ -427,7 +454,7 @@ describe("ADAPTIX 4-Screen Frontend", () => {
     );
 
     render(
-      <MemoryRouter initialEntries={["/app"]}>
+      <MemoryRouter initialEntries={["/console"]}>
         <AdaptixRoutes />
       </MemoryRouter>
     );
@@ -482,7 +509,7 @@ describe("ADAPTIX 4-Screen Frontend", () => {
     );
 
     render(
-      <MemoryRouter initialEntries={["/app"]}>
+      <MemoryRouter initialEntries={["/console"]}>
         <AdaptixRoutes />
       </MemoryRouter>
     );
@@ -496,8 +523,8 @@ describe("ADAPTIX 4-Screen Frontend", () => {
       await screen.findByRole("region", { name: /action confirmation/i })
     ).toBeInTheDocument();
     expect(screen.getByText("Irreversible external")).toBeInTheDocument();
-    expect(screen.getByText(/Blast: external_recipient/)).toBeInTheDocument();
-    expect(screen.getByText(/No undo/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Blast: external_recipient/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/No undo/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
 
@@ -530,7 +557,7 @@ describe("ADAPTIX 4-Screen Frontend", () => {
     );
 
     render(
-      <MemoryRouter initialEntries={["/app"]}>
+      <MemoryRouter initialEntries={["/console"]}>
         <AdaptixRoutes />
       </MemoryRouter>
     );

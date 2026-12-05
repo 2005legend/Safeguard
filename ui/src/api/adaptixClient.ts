@@ -96,6 +96,17 @@ const API_BASE_URL =
   "";
 const USE_MOCK_BACKEND = import.meta.env.VITE_USE_MOCK_BACKEND === "true";
 
+/**
+ * Bearer token for the ADAPTIX_API_TOKEN gate. The demo token ships via
+ * ui/.env (VITE_ADAPTIX_TOKEN); leave it empty to hit an open backend (tests).
+ */
+const ADAPTIX_TOKEN =
+  ((import.meta.env.VITE_ADAPTIX_TOKEN as string | undefined) || "").trim();
+
+export function authHeaders(): Record<string, string> {
+  return ADAPTIX_TOKEN ? { Authorization: `Bearer ${ADAPTIX_TOKEN}` } : {};
+}
+
 function sanitizePersona(persona: PersonaContextPayload): PersonaContextPayload {
   return {
     ageGroup: sanitizeSingleLine(persona.ageGroup, 30),
@@ -240,7 +251,10 @@ export async function sendAgentMessage(
 
   const res = await fetch(`${API_BASE_URL}/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
     body: JSON.stringify({
       session_id: sessionId,
       message: cleanAttachment
@@ -306,6 +320,7 @@ export async function sendVoiceTranscript(
 
   const res = await fetch(`${API_BASE_URL}/voice`, {
     method: "POST",
+    headers: authHeaders(),
     body: form,
   });
   if (!res.ok) {
@@ -328,7 +343,10 @@ export async function confirmAgentAction(
 ): Promise<ConfirmAgentResponse> {
   const res = await fetch(`${API_BASE_URL}/confirm`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
     body: JSON.stringify({
       session_id: request.sessionId,
       confirmation_id: request.confirmationId,
@@ -360,7 +378,8 @@ export async function syncPersonaProfile(input: {
     // Preserve any level the persona engine already adapted (e.g. via feedback).
     try {
       const current = await fetch(
-        `${API_BASE_URL}/persona?session_id=${encodeURIComponent(sessionId)}`
+        `${API_BASE_URL}/persona?session_id=${encodeURIComponent(sessionId)}`,
+        { headers: authHeaders() }
       );
       if (current.ok) {
         const body = (await current.json()) as { level?: string };
@@ -379,7 +398,10 @@ export async function syncPersonaProfile(input: {
 
   await fetch(`${API_BASE_URL}/persona`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+    },
     body: JSON.stringify({
       session_id: sessionId,
       level: level || "balanced",
