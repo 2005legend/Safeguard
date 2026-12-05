@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import chat, confirm, memory, persona, voice
+from app.api.routes import activity_feed
 from app.config.validator import validate_configuration_on_startup
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -69,6 +70,7 @@ def create_app() -> FastAPI:
     application.include_router(confirm.router, tags=["confirm"])
     application.include_router(memory.router, tags=["memory"])
     application.include_router(persona.router, tags=["persona"])
+    application.include_router(activity_feed.router, tags=["activity"])
 
     @application.get("/health")
     async def health():

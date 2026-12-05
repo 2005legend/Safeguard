@@ -6,10 +6,11 @@ import inspect
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 
 import app.services as services
 from app.api.models import ToolCall, TranscriptionResult, VoiceResponse
+from src.core import activity_feed
 from src.core.models import TaintLabel, TranscriptionRecord
 from src.voice.gateway import VoiceGatewayResult, VoiceInputGateway
 
@@ -29,8 +30,19 @@ ALLOWED_AUDIO_CONTENT_TYPES = {
 }
 
 
+def _infer_voice_origin(http_request: Request) -> str:
+    """Voice turns default to the "voice" origin unless the bridge flags itself."""
+    source = (
+        http_request.headers.get("x-origin")
+        or http_request.headers.get("origin")
+        or http_request.query_params.get("origin")
+    )
+    return str(source) if source in activity_feed.VALID_ORIGINS else "voice"
+
+
 @router.post("/voice", response_model=VoiceResponse, status_code=status.HTTP_200_OK)
 async def voice(
+    http_request: Request,
     file: Optional[UploadFile] = File(default=None),
     audio: Optional[UploadFile] = File(default=None),
     session_id: str = Form(default="default"),
@@ -65,6 +77,7 @@ async def voice(
             readback_required=gw_res.readback_required,
             readback_prompt=gw_res.readback_prompt,
             tts_hints=gw_res.tts_hints,
+            origin=_infer_voice_origin(http_request),
         )
 
     if upload is None:
@@ -150,6 +163,7 @@ async def voice(
         readback_required=readback_required,
         readback_prompt=readback_prompt,
         tts_hints=tts_hints,
+        origin=_infer_voice_origin(http_request),
     )
 
 
@@ -162,6 +176,7 @@ async def _run_orchestration_for_voice(
     readback_required: bool,
     readback_prompt: Optional[str],
     tts_hints: Optional[dict],
+    origin: str = "voice",
 ) -> VoiceResponse:
     transcription_model = TranscriptionResult(
         text=text,
@@ -173,6 +188,18 @@ async def _run_orchestration_for_voice(
         readback_prompt=readback_prompt,
         backend=record.backend,
     )
+
+    # Activity feed (additive observability): record the transcribed user turn.
+    try:
+        if text.strip():
+            activity_feed.record_event(
+                session_id,
+                activity_feed.KIND_USER_MESSAGE,
+                origin=origin,
+                text=text,
+            )
+    except Exception:  # pragma: no cover - feed must never break the turn
+        logger.exception("Failed to record voice activity event")
 
     if readback_required and readback_prompt:
         return VoiceResponse(
@@ -218,6 +245,42 @@ async def _run_orchestration_for_voice(
         )
         for tc in (chat_result.tool_calls or [])
     ]
+    # Activity feed (additive observability): mirror the assistant turn.
+    try:
+        feed_tool_names = [tc.tool_name for tc in tool_calls]
+        if chat_result.requires_confirmation:
+            feed_tool_names = (
+                feed_tool_names
+                or activity_feed.pending_tool_names(
+                    services.orchestrator.core.confirmation_engine,
+                    session_id,
+                    chat_result.confirmation_id,
+                )
+            )
+        activity_feed.record_event(
+            session_id,
+            activity_feed.KIND_ASSISTANT_REPLY,
+            origin=origin,
+            text=chat_result.response_text,
+            requires_confirmation=chat_result.requires_confirmation,
+            decision=chat_result.decision,
+            decision_type=chat_result.decision_type,
+            confirmation_id=chat_result.confirmation_id,
+            tool_names=feed_tool_names,
+        )
+        if chat_result.requires_confirmation:
+            activity_feed.record_event(
+                session_id,
+                activity_feed.KIND_APPROVAL_REQUEST,
+                origin=origin,
+                text=chat_result.response_text,
+                decision=chat_result.decision,
+                decision_type=chat_result.decision_type,
+                confirmation_id=chat_result.confirmation_id,
+                tool_names=feed_tool_names,
+            )
+    except Exception:  # pragma: no cover - feed must never break the turn
+        logger.exception("Failed to record voice activity event")
     return VoiceResponse(
         transcription=transcription_model,
         response=chat_result.response_text,
