@@ -119,6 +119,15 @@ export const DashboardPage: React.FC = () => {
     [chats, activeChatId]
   );
 
+  // Backend session ids are namespaced per account so two users sharing the
+  // same local chat ids (e.g. "chat-project-planning") never observe each
+  // other's backend memory, persona or activity. Local chat ids stay UI-only.
+  const backendSessionId = useMemo(() => {
+    const scope = user?.email || "guest";
+    const chatScope = activeChat?.id || "adaptix-web";
+    return `${scope}::${chatScope}`;
+  }, [user?.email, activeChat?.id]);
+
   const filteredChats = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = q
@@ -185,7 +194,7 @@ export const DashboardPage: React.FC = () => {
         // Voice goes through /voice so voice taint, readback, and the
         // bilingual intent diff are applied by the backend.
         response = await sendVoiceTranscript({
-          sessionId: activeChat.id,
+          sessionId: backendSessionId,
           transcript: cleanText,
           confidence: 0.85,
           languageCode: "en-US",
@@ -193,7 +202,7 @@ export const DashboardPage: React.FC = () => {
         });
       } else {
         response = await sendAgentMessage({
-          sessionId: activeChat.id,
+          sessionId: backendSessionId,
           message: cleanText,
           modality,
           attachmentName: currentAttachment,
@@ -277,12 +286,12 @@ export const DashboardPage: React.FC = () => {
   // replies are styled for the real session, not just the local store.
   useEffect(() => {
     void syncPersonaProfile({
-      sessionId: activeChatId,
+      sessionId: backendSessionId,
       background: onboarding.professionalBackground,
       domain: onboarding.education,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeChatId]);
+  }, [backendSessionId]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -577,7 +586,7 @@ export const DashboardPage: React.FC = () => {
                       <div>{msg.content}</div>
                       {msg.role === "agent" && (
                         <FeedbackChips
-                          sessionId={activeChat.id}
+                          sessionId={backendSessionId}
                           turnId={msg.id}
                         />
                       )}
@@ -631,7 +640,7 @@ export const DashboardPage: React.FC = () => {
               <div className="adx-confirmation-wrap">
                 <ConfirmationCard
                   confirmationId={pendingAction.confirmationId}
-                  sessionId={activeChat?.id || "adaptix-web"}
+                  sessionId={backendSessionId}
                   toolName={pendingAction.toolName}
                   argumentsData={pendingAction.argumentsData}
                   message={pendingAction.message}
@@ -840,7 +849,7 @@ export const DashboardPage: React.FC = () => {
               </div>
               {memoryOpen ? (
                 <MemoryInspector
-                  sessionId={activeChat?.id || "adaptix-web"}
+                  sessionId={backendSessionId}
                   onClose={() => setMemoryOpen(false)}
                 />
               ) : (

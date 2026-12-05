@@ -222,7 +222,7 @@ export async function sendAgentMessage(
     : undefined;
   const cleanPersona = sanitizePersona(request.persona);
   const sessionId =
-    sanitizeSingleLine(request.sessionId, 64) || "adaptix-web";
+    sanitizeSingleLine(request.sessionId, 160) || "adaptix-web";
 
   if (!cleanMessage) {
     throw new Error("Message cannot be empty.");
@@ -275,7 +275,7 @@ export async function sendVoiceTranscript(
     throw new Error("Transcript cannot be empty.");
   }
   const sessionId =
-    sanitizeSingleLine(request.sessionId, 64) || "adaptix-web";
+    sanitizeSingleLine(request.sessionId, 160) || "adaptix-web";
   const confidence = Math.min(1, Math.max(0, request.confidence || 0.85));
 
   if (USE_MOCK_BACKEND) {

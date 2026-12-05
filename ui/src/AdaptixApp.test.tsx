@@ -510,7 +510,7 @@ describe("ADAPTIX 4-Screen Frontend", () => {
 
     const confirmCall = calls.find(([url]) => url === "/confirm");
     expect(JSON.parse(String(confirmCall?.[1]?.body))).toMatchObject({
-      session_id: "chat-project-planning",
+      session_id: "kaavya@example.com::chat-project-planning",
       confirmation_id: "conf-1",
       decision: "approve",
     });

@@ -270,11 +270,24 @@ export const useAdaptixStore = create<AdaptixState>()(
       },
 
       logout: () => {
+        // Drop the previous account's local chats and activity too, so the
+        // next person on this browser cannot see them (local demo auth).
         set({
           user: null,
           voiceState: "idle",
           voiceError: null,
           voiceTranscript: "",
+          chats: INITIAL_CHATS.map((chat) => ({ ...chat, messages: [] })),
+          activeChatId: INITIAL_CHATS[0].id,
+          agentActivitySteps: DEFAULT_STEPS,
+          activityLog: [
+            {
+              id: "log-init",
+              label: "Session initialized",
+              detail: "ADAPTIX context engine ready for voice and text.",
+              timestamp: new Date().toISOString(),
+            },
+          ],
         });
       },
 
