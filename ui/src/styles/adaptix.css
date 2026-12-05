@@ -2637,3 +2637,61 @@ select {
     width: 140px;
   }
 }
+
+/* ---- Agent Logs (terminal trace) ---- */
+.obs-logs-wrap {
+  border: 1px solid color-mix(in srgb, var(--adx-accent, #7c6ff0) 22%, transparent);
+  border-radius: 14px;
+  background: rgba(10, 10, 24, 0.72);
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.obs-logs-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--adx-text-muted, rgba(255, 255, 255, 0.55));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.03);
+}
+.obs-logs-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+  animation: obs-logs-pulse 2s ease-in-out infinite;
+}
+@keyframes obs-logs-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.obs-logs-count { margin-left: auto; }
+.obs-logs-body {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+.obs-log-line {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 2px 0;
+  word-break: break-word;
+}
+.obs-log-time { color: rgba(255, 255, 255, 0.35); flex: 0 0 auto; }
+.obs-log-origin { flex: 0 0 auto; font-weight: 700; font-size: 10.5px; padding: 1px 7px; border-radius: 6px; }
+.obs-log-origin--telegram { color: #7dd3fc; background: rgba(125, 211, 252, 0.12); }
+.obs-log-origin--web { color: #c4b5fd; background: rgba(196, 181, 253, 0.12); }
+.obs-log-origin--voice { color: #fca5a5; background: rgba(252, 165, 165, 0.12); }
+.obs-log-msg { color: rgba(230, 230, 245, 0.85); }
+.obs-log-msg--gate { color: #fcd34d; }
+.obs-log-msg--exec { color: #6ee7b7; }
+.obs-logs-empty { color: var(--adx-text-muted, rgba(255, 255, 255, 0.5)); padding: 22px 8px; text-align: center; font-style: italic; }

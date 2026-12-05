@@ -29,7 +29,7 @@ mcp = FastMCP("adaptix")
 def _call(method: str, path: str, payload: dict | None = None) -> dict:
     url = f"{ADAPTIX_URL}{path}"
     data = None
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "x-origin": "telegram"}
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"

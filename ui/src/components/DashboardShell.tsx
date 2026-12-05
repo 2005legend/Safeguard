@@ -9,6 +9,7 @@ import {
   Menu,
   MemoryStick,
   MessageSquare,
+  ScrollText,
   Settings,
   ShieldCheck,
   X,
@@ -49,6 +50,11 @@ export const DashboardShell: React.FC = () => {
       to: "/app",
       label: "Dashboard",
       icon: <LayoutDashboard size={16} aria-hidden="true" />,
+    },
+    {
+      to: "/app/logs",
+      label: "Agent Logs",
+      icon: <ScrollText size={16} aria-hidden="true" />,
     },
     {
       to: "/app/tasks",

@@ -8,6 +8,7 @@ import {
 import LegacySafeguardApp from "./App";
 import { DashboardPage } from "./pages/DashboardPage";
 import { ObservabilityDashboardPage } from "./pages/ObservabilityDashboardPage";
+import AgentLogsPage from "./pages/AgentLogsPage";
 import { DashboardShell } from "./components/DashboardShell";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingProfilePage } from "./pages/OnboardingProfilePage";
@@ -40,6 +41,7 @@ export const AdaptixRoutes: React.FC = () => {
         }
       >
         <Route index element={<ObservabilityDashboardPage />} />
+        <Route path="logs" element={<AgentLogsPage />} />
         <Route path="tasks" element={<ObservabilityDashboardPage />} />
         <Route path="memory" element={<ObservabilityDashboardPage />} />
         <Route path="approvals" element={<ObservabilityDashboardPage />} />
